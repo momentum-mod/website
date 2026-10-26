@@ -24,7 +24,10 @@ describe('Prisma Client Extensions', () => {
   describe('findManyAndCount', () => {
     beforeAll(async () => {
       await prisma.user.createMany({
-        data: arrayFrom(10, (i) => ({ alias: 'User', roles: i >= 5 ? 1 : 0 }))
+        data: arrayFrom(10, (i) => ({
+          realAlias: 'User',
+          roles: i >= 5 ? 1 : 0
+        }))
       });
     });
 
@@ -49,7 +52,9 @@ describe('Prisma Client Extensions', () => {
   });
 
   describe('exists', () => {
-    beforeAll(() => prisma.user.create({ data: { alias: 'User', roles: 0 } }));
+    beforeAll(() =>
+      prisma.user.create({ data: { realAlias: 'User', roles: 0 } })
+    );
 
     afterAll(() => db.cleanup('user'));
 
@@ -71,7 +76,9 @@ describe('Prisma Client Extensions', () => {
       expect(await prisma.profile.findFirst()).toBeNull();
       expect(await prisma.userStats.findFirst()).toBeNull();
 
-      const { id: userID } = await ePrisma.user.create({ data: { alias: '' } });
+      const { id: userID } = await ePrisma.user.create({
+        data: { realAlias: '' }
+      });
       const profile = await prisma.profile.findFirst();
       const userStats = await prisma.userStats.findFirst();
       expect(profile.userID).toBe(userID);

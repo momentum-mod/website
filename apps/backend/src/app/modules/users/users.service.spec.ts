@@ -47,6 +47,8 @@ describe('UserService', () => {
         roles: 0,
         bans: 0,
         steamID: BigInt(123456789),
+        realAlias: 'old alias',
+        customAlias: null,
         alias: 'old alias',
         avatar: '',
         country: 'QA',
@@ -87,6 +89,8 @@ describe('UserService', () => {
         roles: 0,
         bans: 0,
         steamID: BigInt(123456789),
+        realAlias: 'old alias',
+        customAlias: null,
         alias: 'old alias',
         avatar: '',
         country: 'AQ',
@@ -145,7 +149,7 @@ describe('UserService', () => {
 
       expect(spy).toHaveBeenCalledWith({
         data: {
-          alias: steamUserSummaryData.personaname,
+          realAlias: steamUserSummaryData.personaname,
           avatar: steamUserSummaryData.avatarhash.replace('_full.jpg', ''),
           country: steamUserSummaryData.loccountrycode,
           steamID: BigInt(123456789)
@@ -193,7 +197,7 @@ describe('UserService', () => {
 
       expect(spy).toHaveBeenCalledWith({
         data: {
-          alias: steamUserSummaryData.personaname,
+          realAlias: steamUserSummaryData.personaname,
           avatar: steamUserSummaryData.avatarhash.replace('_full.jpg', ''),
           country: steamUserSummaryData.loccountrycode,
           steamID: BigInt(123456789),

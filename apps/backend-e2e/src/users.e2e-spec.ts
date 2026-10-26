@@ -98,6 +98,37 @@ describe('Users', () => {
         expect(res.body.data[0].id).toBe(users[0].id);
       });
 
+      it('should search by custom alias rather than Steam alias when a user has a custom alias', async () => {
+        const user = await db.createUser({
+          data: { realAlias: 'Zeppelin Steam', customAlias: 'Blimp Custom' }
+        });
+
+        const res = await req.get({
+          url: 'users',
+          status: 200,
+          query: { search: 'Blimp' },
+          validatePaged: { type: UserDto, count: 1 },
+          token
+        });
+
+        expect(res.body.data[0]).toMatchObject({
+          id: user.id,
+          alias: 'Blimp Custom'
+        });
+        expect(res.body.data[0]).not.toHaveProperty('customAlias');
+        expect(res.body.data[0]).not.toHaveProperty('realAlias');
+
+        await req.get({
+          url: 'users',
+          status: 200,
+          query: { search: 'Zeppelin' },
+          validatePaged: { type: UserDto, count: 0 },
+          token
+        });
+
+        await prisma.user.delete({ where: { id: user.id } });
+      });
+
       it('should respond with an empty a paged list of users using a search by parameter containing a nonexistent alias', () =>
         req.get({
           url: 'users',
@@ -193,7 +224,7 @@ describe('Users', () => {
         async () =>
           ([user, token] = await db.createAndLoginUser({
             data: {
-              alias: 'Arthur Weasley',
+              realAlias: 'Arthur Weasley',
               avatar: 'ac7305567f93a4c9eec4d857df993191c61fb240'
             }
           }))
