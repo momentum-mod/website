@@ -31,7 +31,7 @@
                 <span
                   [title]="countryDisplayName"
                   [mFontSizeLerp]="{ chars: user.alias.length, startAt: 16, baseRem: 2.25 }"
-                  class="rounded-sm inline-block text-4 w-7 fi fi-{{ user.country.toLowerCase() }}"
+                  class="rounded-sm leading-none inline-block text-4 w-7 fi fi-{{ user.country.toLowerCase() }}"
                 ></span>
               }
               @if (!hasRole(Role.PLACEHOLDER) && !hasRole(Role.DELETED)) {
