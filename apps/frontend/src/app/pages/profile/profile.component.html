@@ -15,31 +15,35 @@
   <div class="grid grid-cols-5 gap-4">
     <div class="col-span-full flex flex-col xl:col-span-3">
       <div
-        class="mb-4 flex flex-col gap-3 rounded-sm border border-white/10 bg-cover bg-center bg-no-repeat p-3 sm:flex-row sm:gap-4 sm:p-4"
+        class="mb-4 flex flex-col gap-3 rounded-sm border border-white/10 bg-cover bg-center bg-no-repeat p-3 text-xl sm:flex-row sm:gap-4 sm:p-4"
         style="background-image: url('/assets/images/playercard_bg.png')"
       >
         @if (avatarLoaded) {
-          <m-avatar class="size-28 shrink-0 overflow-clip rounded-2xl sm:size-40" [url]="avatarUrl" />
+          <m-avatar class="size-28 shrink-0 overflow-clip rounded-2xl shadow-lg sm:size-40" [url]="avatarUrl" />
         }
         <div class="flex min-w-0 grow flex-col justify-between gap-3 sm:gap-0">
-          <div class="flex flex-row flex-wrap gap-1">
-            <div class="flex grow items-center gap-2 [--font-lerp-scale:0.8] md:[--font-lerp-scale:1]">
-              <h1 class="text-xl font-medium" [mFontSizeLerp]="{ chars: user.alias.length, startAt: 16, baseRem: 2.25 }">
-                {{ user.alias }}
-              </h1>
+          <div class="flex flex-wrap gap-1">
+            <h1
+              class="flex grow items-center gap-3 leading-none font-medium [--font-lerp-scale:0.8] text-shadow md:[--font-lerp-scale:1]"
+              [mFontSizeLerp]="{ chars: user.alias.length, startAt: 16, baseRem: 2.25 }"
+            >
+              {{ user.alias }}
               @if (user.country && user.country.length === 2) {
                 <span
                   [title]="countryDisplayName"
-                  [mFontSizeLerp]="{ chars: user.alias.length, startAt: 16, baseRem: 2.25 }"
-                  class="rounded-sm leading-none inline-block text-4 w-7 fi fi-{{ user.country.toLowerCase() }}"
+                  class="rounded-sm drop-shadow-sm inline-block w-7 text-4 fi fi-{{ user.country.toLowerCase() }}"
                 ></span>
               }
               @if (!hasRole(Role.PLACEHOLDER) && !hasRole(Role.DELETED)) {
                 <a href="https://steamcommunity.com/profiles/{{ user.steamID }}" target="_blank" mTooltip="Steam Profile">
-                  <m-icon class="h-7 w-7 text-gray-50 transition duration-100 ease-out hover:text-blue-500" icon="steam" pack="si" />
+                  <m-icon
+                    class="h-7 w-7 pt-0.5 text-gray-50 drop-shadow-sm transition duration-100 ease-out hover:text-blue-500"
+                    icon="steam"
+                    pack="si"
+                  />
                 </a>
               }
-            </div>
+            </h1>
             <div class="flex gap-1">
               @if (!isLocal && localUser() && !localUserService.isLimited) {
                 <m-report-button
@@ -83,8 +87,8 @@
           <m-role-badges class="h-10 gap-0!" [roles]="user.roles" classes="p-1" />
           <m-profile-chat-bans [user]="user" [isLocal]="isLocal" />
           @if (!hasRole(Role.DELETED)) {
-            <div class="flex w-full gap-2">
-              <div class="grow font-display text-2xl">
+            <div class="flex w-full gap-2 font-display text-2xl">
+              <div class="grow">
                 <p class="pb-1 leading-none">{{ xp - currLevelXp }} / {{ nextLevelXp - currLevelXp }} xp</p>
                 <p-progressBar class="h-2 w-full" [showValue]="false" [value]="(100 * (xp - currLevelXp)) / (nextLevelXp - currLevelXp)" />
               </div>
@@ -101,17 +105,15 @@
           <div class="grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-4">
             @for (social of user.profile.socials | unsortedKeyvalue; track social) {
               @if (social.value) {
-                <div class="w-fit">
-                  <a
-                    class="m-1 overflow-hidden text-ellipsis whitespace-nowrap transition duration-100 ease-out hover:text-blue-500!"
-                    href="https://{{ SocialsData[social.key].url }}/{{ social.value }}"
-                    target="_blank"
-                    [mTooltip]="social.key"
-                  >
-                    <m-icon class="mr-1 h-7 w-7 align-middle text-white" [icon]="SocialsData[social.key].icon" pack="si" />
-                    {{ social.value }}
-                  </a>
-                </div>
+                <a
+                  class="m-1 overflow-hidden text-ellipsis whitespace-nowrap transition duration-100 ease-out hover:text-blue-500!"
+                  href="https://{{ SocialsData[social.key].url }}/{{ social.value }}"
+                  target="_blank"
+                  [mTooltip]="social.key"
+                >
+                  <m-icon class="mr-1 h-7 w-7 align-middle text-white" [icon]="SocialsData[social.key].icon" pack="si" />
+                  {{ social.value }}
+                </a>
               }
             }
           </div>
