@@ -2,6 +2,7 @@ import * as assert from 'node:assert/strict';
 import { describe, it, beforeEach, afterEach, mock } from 'node:test';
 import { Test, TestingModule } from '@nestjs/testing';
 import {
+  ConflictException,
   ServiceUnavailableException,
   UnauthorizedException
 } from '@nestjs/common';
@@ -10,11 +11,18 @@ import { SteamService } from './steam.service';
 
 describe('SteamService', () => {
   let service: SteamService;
-  let responses: Array<{ text: () => Promise<string>; json: () => unknown }>;
+  let responses: Array<{
+    status?: number;
+    ok?: boolean;
+    text: () => Promise<string>;
+    json: () => unknown;
+  }>;
 
   // Each call to fetch gets the next response queued here, in order
-  const setFetchMockResponse = (data: string | object) => {
+  const setFetchMockResponse = (data: string | object, status = 200) => {
     responses.push({
+      status,
+      ok: status >= 200 && status < 300,
       text: () => Promise.resolve(data.toString()),
       json: () => Promise.resolve(data)
     });
@@ -75,6 +83,45 @@ describe('SteamService', () => {
 
       await assert.rejects(
         service.tryAuthenticateUserTicketOnline('ticket', 1),
+        ServiceUnavailableException
+      );
+    });
+  });
+
+  describe('getSteamFriends', () => {
+    it('should return the friends list', async () => {
+      const friends = [
+        { steamid: '76561198039308694', relationship: 'friend' }
+      ];
+      setFetchMockResponse({ friendslist: { friends } });
+
+      const result = await service.getSteamFriends(76561198039308694n);
+
+      assert.deepStrictEqual(result, friends);
+    });
+
+    it('should return an empty array when Steam omits the friends list', async () => {
+      setFetchMockResponse({});
+
+      const result = await service.getSteamFriends(76561198039308694n);
+
+      assert.deepStrictEqual(result, []);
+    });
+
+    it('should throw a ConflictException for a private friends list', async () => {
+      setFetchMockResponse('<html>Unauthorized</html>', 401);
+
+      await assert.rejects(
+        service.getSteamFriends(76561198039308694n),
+        ConflictException
+      );
+    });
+
+    it('should throw a ServiceUnavailableException for other error statuses', async () => {
+      setFetchMockResponse({ friendslist: { friends: [] } }, 502);
+
+      await assert.rejects(
+        service.getSteamFriends(76561198039308694n),
         ServiceUnavailableException
       );
     });

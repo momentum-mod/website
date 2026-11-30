@@ -89,10 +89,16 @@ export class SteamService {
         throw new ConflictException('User has private Steam friends list');
       }
 
+      if (!response.ok) {
+        throw new Error(`GetFriendList returned ${response.status}`);
+      }
+
       const data = await response.json();
 
-      return data?.friendslist?.friends;
-    } catch {
+      return data?.friendslist?.friends ?? [];
+    } catch (error) {
+      if (error instanceof ConflictException) throw error;
+
       throw new ServiceUnavailableException(
         'Failed to fetch player steam friends'
       );
