@@ -104,6 +104,7 @@ export class MapLeaderboardComponent implements OnChanges {
   protected readonly GamemodeInfo = GamemodeInfo;
   protected readonly floor = Math.floor;
   protected readonly LeaderboardFilterType = LeaderboardFilterType;
+  protected readonly ISOCountryCode = ISOCountryCode;
   protected readonly LeaderboardFilterTypeDropdown = [
     { label: 'Top 10', type: LeaderboardFilterType.TOP10 },
     { label: 'Around', type: LeaderboardFilterType.AROUND },

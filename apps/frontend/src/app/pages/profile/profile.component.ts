@@ -68,7 +68,6 @@ import { ProfileAdminSettingsComponent } from './profile-admin-settings/profile-
     SpinnerDirective,
     RouterModule,
     EnumValuePipe,
-    NgStyle,
     IconComponent,
     TooltipDirective,
     UnsortedKeyvaluePipe,

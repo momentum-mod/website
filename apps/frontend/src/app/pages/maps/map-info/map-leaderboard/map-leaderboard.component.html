@@ -236,6 +236,12 @@
           <p class="pointer-events-none w-9 shrink-0 text-left font-display text-2xl text-shadow sm:w-auto sm:basis-1/10">{{ run.rank }}</p>
           <div class="flex min-w-0 grow basis-auto gap-2">
             <m-user class="contents" [user]="run.user" avatarClass="h-7" aliasClass="min-w-0 truncate" />
+            @if (run.user.country && run.user.country.length === 2) {
+              <span
+                [title]="ISOCountryCode[run.user.country]"
+                class="fi inline-block w-6 shrink-0 self-center rounded-sm drop-shadow-sm fi-{{ run.user.country.toLowerCase() }}"
+              ></span>
+            }
           </div>
           <div class="flex shrink-0 flex-col items-end sm:contents">
             <p class="pointer-events-none text-lg text-shadow sm:basis-1/10">{{ run.time | timing }}</p>
