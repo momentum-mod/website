@@ -378,6 +378,7 @@ prismaWrapper(async (prisma: PrismaClient) => {
     await prisma.user.findMany({ include: { profile: true } })
   );
   const userIDs = users.map(({ id }) => id);
+  const userCountries = new Map(users.map(({ id, country }) => [id, country]));
 
   //#region Interactions
 
@@ -924,6 +925,7 @@ prismaWrapper(async (prisma: PrismaClient) => {
                         mmap: { connect: { id: mapID } },
                         user: { connect: { id: userID } },
                         time,
+                        country: userCountries.get(userID),
                         // Just any SHA1 hash is fine so long as unique, so game
                         // can use for unique compator on these
                         replayHash: createHash('sha1')

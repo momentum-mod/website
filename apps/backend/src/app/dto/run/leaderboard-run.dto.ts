@@ -128,6 +128,10 @@ export class LeaderboardRunDto implements LeaderboardRun {
   @Exclude()
   readonly mmap: MapDto;
 
+  // Copy of user.country, only used for querying
+  @Exclude()
+  readonly country: string | null;
+
   @NestedProperty(LeaderboardDto, { required: false })
   readonly leaderboard: LeaderboardDto;
 

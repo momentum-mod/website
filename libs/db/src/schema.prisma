@@ -2,7 +2,7 @@ generator client {
   provider        = "prisma-client"
   output          = "./generated/"
   engineType      = "client"
-  previewFeatures = ["typedSql"]
+  previewFeatures = ["typedSql", "partialIndexes"]
 }
 
 datasource db {
@@ -54,6 +54,10 @@ model User {
 model Profile {
   bio     String @default("")
   socials Json? /// Socials model
+
+  /// Changing country rewrites every one of the user's LeaderboardRuns (see
+  /// `LeaderboardRun.country`), so changes are rate limited using this.
+  countryUpdatedAt DateTime?
 
   user   User @relation(fields: [userID], references: [id], onDelete: Cascade)
   userID Int  @id
@@ -481,7 +485,7 @@ model Leaderboard {
 /// `gamemode`, `trackType`, `trackNum`, `style`). By using that combination in
 /// our PK, we ensure those entries are unique at a DB level.
 ///
-/// We use B-Tree two indexes
+/// We use three B-Tree indexes
 ///   - (userID, gamemode, style, mapID, trackType, trackNum): For fetching runs by user for e.g. profile page.
 ///     Also is a UNIQUE constraint.
 ///   - (mapID, gamemode, trackType, trackNum, style, time (asc), createdAt (asc)): Indexes in leaderboard order.
@@ -489,6 +493,8 @@ model Leaderboard {
 ///     where ties are simply handled by whatever was submitted first. Storing actual "rank" values on disk makes
 ///     insertions a prohibitively slow operation; this index allows Postgres to compute rank on the fly using
 ///     a window function over an index-only scan. See leaderboard-runs.bench.ts for benchmarks and more discussion.
+///   - (mapID, gamemode, trackType, trackNum, style, country, time (asc), createdAt (asc)): Same as above, but for
+///     per-country leaderboards. See `country` below.
 model LeaderboardRun {
   leaderboard Leaderboard @relation(fields: [mapID, gamemode, trackType, trackNum, style], references: [mapID, gamemode, trackType, trackNum, style], onDelete: Cascade)
 
@@ -535,6 +541,24 @@ model LeaderboardRun {
   pastRun   PastRun? @relation(fields: [pastRunID], references: [id])
   pastRunID BigInt?  @unique
 
+  /// Denormalized copy of the user's `User.country`, kept in sync by the
+  /// backend whenever a run is created or a user's country changes.
+  // This exists purely for country leaderboards, which need the same index-only
+  // scans as the global leaderboard does: paging with an OFFSET over the index
+  // to find a starting (time, createdAt) then reading `take` rows from there,
+  // and computing a run's rank with COUNT(*) over every run before it. With
+  // `country` placed directly after the leaderboard columns in the index below,
+  // each country's runs form a contiguous, time-ordered slice of a leaderboard,
+  // so those queries only ever scan that slice, and their cost scales with a
+  // run's position within its country rather than the global leaderboard.
+  // Filtering via a join on User can't use the index this way; Postgres must
+  // walk the global leaderboard, fetching each run's user, which on a 100k run
+  // leaderboard was 10-400x slower in testing. The column costs no space, as
+  // a char(2) fits into alignment padding in both the heap tuple and index
+  // entry, and the index is partial since users without a country can never
+  // appear on a country leaderboard.
+  country String? @db.Char(2)
+
   // Tempting to add a (userID, createdAt) index here for e.g. user profile
   // page, but the PK index starting with `userID` will do some of the work
   // anyway, proooobably not worth the space. Worth testing out on live DB in
@@ -544,6 +568,7 @@ model LeaderboardRun {
   // run history.
   @@id([userID, gamemode, style, mapID, trackType, trackNum])
   @@index([mapID, gamemode, trackType, trackNum, style, time(sort: Asc), createdAt(sort: Asc)])
+  @@index([mapID, gamemode, trackType, trackNum, style, country, time(sort: Asc), createdAt(sort: Asc)], where: { country: { not: null } })
 }
 
 /// Very similar to `LeaderboardRun`, but also includes non-PB runs, and

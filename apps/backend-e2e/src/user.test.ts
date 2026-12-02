@@ -367,6 +367,108 @@ describe('User', () => {
           token
         });
       });
+
+      describe('country', () => {
+        const HOUR = 60 * 60 * 1000;
+
+        after(async () => {
+          await db.cleanup('leaderboardRun', 'pastRun', 'mMap');
+        });
+
+        const createUserWithRuns = async (countryUpdatedAt?: Date) => {
+          const [user, token] = await db.createAndLoginUser({
+            data: {
+              country: 'GB',
+              profile: { create: { countryUpdatedAt } }
+            }
+          });
+          await db.createLbRun({ user, trackNum: 1 });
+          await db.createLbRun({ user, trackNum: 2 });
+          return [user, token] as const;
+        };
+
+        const getRunCountries = async (userID: number) =>
+          (
+            await prisma.leaderboardRun.findMany({
+              where: { userID },
+              select: { country: true }
+            })
+          ).map(({ country }) => country);
+
+        it("should update the country on all of the user's leaderboard runs", async () => {
+          const [user, token] = await createUserWithRuns();
+          const [otherUser] = await createUserWithRuns();
+
+          await req.patch({
+            url: 'user',
+            status: 204,
+            body: { country: 'DE' },
+            token
+          });
+
+          assert.deepEqual(await getRunCountries(user.id), ['DE', 'DE']);
+          assert.deepEqual(await getRunCountries(otherUser.id), ['GB', 'GB']);
+
+          const profile = await prisma.profile.findUnique({
+            where: { userID: user.id }
+          });
+          assert.ok(profile.countryUpdatedAt);
+        });
+
+        it('should 429 when changing country within 24 hours of the last change', async () => {
+          const [user, token] = await createUserWithRuns(
+            new Date(Date.now() - HOUR)
+          );
+
+          await req.patch({
+            url: 'user',
+            status: 429,
+            body: { country: 'DE' },
+            token
+          });
+
+          const updatedUser = await prisma.user.findUnique({
+            where: { id: user.id }
+          });
+          assert.equal(updatedUser.country, 'GB');
+          assert.deepEqual(await getRunCountries(user.id), ['GB', 'GB']);
+        });
+
+        it('should allow changing country 24 hours after the last change', async () => {
+          const [user, token] = await createUserWithRuns(
+            new Date(Date.now() - 25 * HOUR)
+          );
+
+          await req.patch({
+            url: 'user',
+            status: 204,
+            body: { country: 'DE' },
+            token
+          });
+
+          assert.deepEqual(await getRunCountries(user.id), ['DE', 'DE']);
+        });
+
+        it('should not count setting the same country as a change', async () => {
+          const lastUpdated = new Date(Date.now() - HOUR);
+          const [user, token] = await createUserWithRuns(lastUpdated);
+
+          await req.patch({
+            url: 'user',
+            status: 204,
+            body: { country: 'GB' },
+            token
+          });
+
+          const profile = await prisma.profile.findUnique({
+            where: { userID: user.id }
+          });
+          assert.equal(
+            profile.countryUpdatedAt.getTime(),
+            lastUpdated.getTime()
+          );
+        });
+      });
     });
 
     describe('DELETE', () => {
@@ -535,7 +637,10 @@ describe('User', () => {
           submittedMaps: userBeforeDeletion.submittedMaps,
           mapCredits: userBeforeDeletion.mapCredits,
           mapFavorites: [],
-          leaderboardRuns: userBeforeDeletion.leaderboardRuns,
+          leaderboardRuns: userBeforeDeletion.leaderboardRuns.map((run) => ({
+            ...run,
+            country: null
+          })),
           pastRuns: userBeforeDeletion.pastRuns,
           reviewsSubmitted: userBeforeDeletion.reviewsSubmitted,
           activities: [],

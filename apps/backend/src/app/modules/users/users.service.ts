@@ -3,6 +3,8 @@ import {
   ConflictException,
   ForbiddenException,
   GoneException,
+  HttpException,
+  HttpStatus,
   Inject,
   Injectable,
   NotFoundException,
@@ -18,7 +20,8 @@ import {
   MapStatus,
   Role,
   NON_WHITESPACE_REGEXP,
-  KillswitchType
+  KillswitchType,
+  USER_COUNTRY_UPDATE_COOLDOWN
 } from '@momentum/constants';
 import * as Bitflags from '@momentum/bitflags';
 import { expandToIncludes, isEmpty, undefinedIfEmpty } from '@momentum/util-fn';
@@ -269,7 +272,22 @@ export class UsersService {
       updateInput.avatar = userData.avatarhash.replace('_full.jpg', '');
     }
 
-    if (update.country) {
+    // Changing country rewrites every one of the user's leaderboard runs, so
+    // it's rate limited to stop it being used to hammer the DB.
+    const countryChanged = update.country && update.country !== user.country;
+    if (countryChanged) {
+      const lastUpdated = user.profile.countryUpdatedAt?.getTime();
+      if (
+        !asAdmin &&
+        lastUpdated &&
+        Date.now() - lastUpdated < USER_COUNTRY_UPDATE_COOLDOWN
+      ) {
+        throw new HttpException(
+          'Country can only be changed once every 24 hours',
+          HttpStatus.TOO_MANY_REQUESTS
+        );
+      }
+
       updateInput.country = update.country;
     }
 
@@ -289,11 +307,28 @@ export class UsersService {
       }
     }
 
-    return await this.db.user.update({
-      where: { id: userID },
-      data: updateInput,
-      include: { profile: true }
-    });
+    if (countryChanged) {
+      updateInput.profile ??= { update: {} };
+      updateInput.profile.update.countryUpdatedAt = new Date();
+    }
+
+    const [updatedUser] = await this.db.$transaction([
+      this.db.user.update({
+        where: { id: userID },
+        data: updateInput,
+        include: { profile: true }
+      }),
+      ...(countryChanged
+        ? [
+            this.db.leaderboardRun.updateMany({
+              where: { userID },
+              data: { country: update.country }
+            })
+          ]
+        : [])
+    ]);
+
+    return updatedUser;
   }
 
   async delete(userID: number, adminID?: number) {
@@ -322,6 +357,10 @@ export class UsersService {
       this.db.user.update({
         where: { id: userID },
         data: updateInputToClean
+      }),
+      this.db.leaderboardRun.updateMany({
+        where: { userID, country: { not: null } },
+        data: { country: null }
       }),
       this.db.deletedUser.create({
         data: { steamIDHash: this.getSteamIDHash(user.steamID) }

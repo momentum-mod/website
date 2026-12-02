@@ -21,7 +21,8 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiParam,
-  ApiTags
+  ApiTags,
+  ApiTooManyRequestsResponse
 } from '@nestjs/swagger';
 import { BypassLimited, LoggedInUser } from '../../decorators';
 import {
@@ -80,6 +81,9 @@ export class UserController {
   })
   @ApiNoContentResponse({ description: 'The user was successfully updated' })
   @ApiBadRequestResponse({ description: 'Invalid update data' })
+  @ApiTooManyRequestsResponse({
+    description: 'Country was changed within the last 24 hours'
+  })
   async updateUser(
     @LoggedInUser('id') userID: number,
     @Body() updateDto: UpdateUserDto

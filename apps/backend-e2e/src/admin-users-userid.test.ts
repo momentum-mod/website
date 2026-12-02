@@ -98,6 +98,32 @@ describe('Admin', () => {
         );
       });
 
+      describe('country', () => {
+        after(async () => {
+          await db.cleanup('leaderboardRun', 'pastRun', 'mMap');
+        });
+
+        it("should update a user's country and their runs' countries, ignoring the cooldown", async () => {
+          await prisma.profile.update({
+            where: { userID: u1.id },
+            data: { countryUpdatedAt: new Date() }
+          });
+          await db.createLbRun({ user: u1 });
+
+          await req.patch({
+            url: `admin/users/${u1.id}`,
+            status: 204,
+            body: { country: 'DE' },
+            token: adminToken
+          });
+
+          const run = await prisma.leaderboardRun.findFirst({
+            where: { userID: u1.id }
+          });
+          assert.equal(run.country, 'DE');
+        });
+      });
+
       it("should 409 when an admin tries to set a verified user's alias to something used by another verified user", async () => {
         await req.patch({
           url: `admin/users/${u2.id}`,
@@ -567,7 +593,10 @@ describe('Admin', () => {
           followers: [],
           mapNotifies: userBeforeDeletion.mapNotifies,
           notifications: [],
-          leaderboardRuns: userBeforeDeletion.leaderboardRuns,
+          leaderboardRuns: userBeforeDeletion.leaderboardRuns.map((run) => ({
+            ...run,
+            country: null
+          })),
           pastRuns: userBeforeDeletion.pastRuns,
           reportSubmitted: userBeforeDeletion.reportSubmitted,
           reportResolved: userBeforeDeletion.reportResolved

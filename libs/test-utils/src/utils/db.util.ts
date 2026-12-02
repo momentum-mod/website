@@ -374,6 +374,7 @@ export class DbUtil {
         user: { connect: { id: user.id } },
         mmap: { connect: { id: map.id } },
         time: args?.time ?? 1,
+        country: user.country,
         flags: args?.flags ?? [0],
         splits: (args?.splits as unknown as JsonValue) ?? { segments: [] },
         replayHash: randomHash(),
@@ -434,6 +435,7 @@ export class DbUtil {
                 mmap: { connect: { id: map.id } },
                 user: { connect: { id: user.id } },
                 time: args?.time ?? 1,
+                country: user.country,
                 flags: args?.flags ?? [0],
                 splits: {},
                 leaderboard: {

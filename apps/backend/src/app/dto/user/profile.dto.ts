@@ -1,4 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { Exclude } from 'class-transformer';
 import { IsInt, IsString } from 'class-validator';
 import { Profile } from '@momentum/constants';
 import { NestedProperty } from '../decorators';
@@ -15,4 +16,7 @@ export class ProfileDto implements Profile {
 
   @NestedProperty(SocialsDto)
   readonly socials: SocialsDto;
+
+  @Exclude()
+  readonly countryUpdatedAt: Date | null;
 }

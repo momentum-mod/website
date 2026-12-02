@@ -45,7 +45,11 @@ assertTypeCorrespondence<User, PUser, { steamID: string; avatar: OmitMe }>();
 
 import { Profile } from './models';
 import { Profile as PProfile } from '@momentum/db';
-assertTypeCorrespondence<Profile, PProfile, { userID: OmitMe }>();
+assertTypeCorrespondence<
+  Profile,
+  PProfile,
+  { userID: OmitMe; countryUpdatedAt: OmitMe }
+>();
 
 import { UserStats } from './models';
 import { UserStats as PUserStats } from '@momentum/db';
@@ -164,7 +168,7 @@ import { LeaderboardRun as PLeaderboardRun } from '@momentum/db';
 assertTypeCorrespondence<
   LeaderboardRun,
   PLeaderboardRun,
-  { pastRunID: number; splits: MakeOptional }
+  { pastRunID: number; splits: MakeOptional; country: OmitMe }
 >();
 
 import { PastRun } from './models';

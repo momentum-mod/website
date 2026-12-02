@@ -228,6 +228,20 @@ describe('Session', () => {
             );
         });
 
+        it("should copy the user's country onto the leaderboard run", async () => {
+          await prisma.user.update({
+            where: { id: user.id },
+            data: { country: 'GB' }
+          });
+
+          await submitRun();
+
+          const run = await prisma.leaderboardRun.findFirst({
+            where: { userID: user.id, mapID: map.id }
+          });
+          assert.equal(run.country, 'GB');
+        });
+
         it('if has a PB, only shift ranks between the PB and old run', async () => {
           // Update rank 4 run to belong to user1
           await prisma.leaderboardRun.updateMany({

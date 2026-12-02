@@ -483,7 +483,8 @@ export class RunSessionService {
     );
 
     const userStats = await tx.userStats.findUnique({
-      where: { userID: submittedRun.userID }
+      where: { userID: submittedRun.userID },
+      include: { user: { select: { country: true } } }
     });
 
     if (!userStats)
@@ -617,7 +618,8 @@ export class RunSessionService {
           replayHash,
           splits: submittedRun.splits,
           pastRunID: pastRun.id,
-          createdAt: pastRun.createdAt
+          createdAt: pastRun.createdAt,
+          country: userStats.user.country
         }
       });
     } else {
@@ -633,7 +635,8 @@ export class RunSessionService {
           splits: submittedRun.splits,
           replayHash,
           pastRunID: pastRun.id,
-          createdAt: pastRun.createdAt
+          createdAt: pastRun.createdAt,
+          country: userStats.user.country
         }
       });
     }
