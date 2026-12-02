@@ -163,6 +163,33 @@
 
     <p-select
       class="ml-auto self-center"
+      [(ngModel)]="activeCountry"
+      [options]="countryOptions()"
+      optionLabel="label"
+      optionValue="code"
+      placeholder="All Countries"
+      [filter]="true"
+      filterBy="label"
+      [showClear]="true"
+      [disabled]="activeType() === LeaderboardFilterType.FRIENDS"
+      (onChange)="load.next()"
+      appendTo="body"
+    >
+      <ng-template #selectedItem let-country>
+        <span class="flex items-center gap-2">
+          <span class="fi inline-block w-5 rounded-sm fi-{{ country.code.toLowerCase() }}"></span>
+          {{ country.label }}
+        </span>
+      </ng-template>
+      <ng-template #item let-country>
+        <span class="flex items-center gap-2">
+          <span class="fi inline-block w-5 rounded-sm fi-{{ country.code.toLowerCase() }}"></span>
+          {{ country.label }}
+        </span>
+      </ng-template>
+    </p-select>
+    <p-select
+      class="self-center"
       [(ngModel)]="activeType"
       [options]="LeaderboardFilterTypeDropdown"
       optionLabel="label"

@@ -2,6 +2,7 @@ import {
   Component,
   DestroyRef,
   OnChanges,
+  computed,
   inject,
   input,
   signal
@@ -9,6 +10,7 @@ import {
 import {
   GamemodeDefaultUIStyle,
   GamemodeInfo,
+  ISOCountryCode,
   LeaderboardRun,
   LeaderboardType,
   MapLeaderboardGetQuery,
@@ -33,7 +35,7 @@ import {
   groupMapLeaderboards
 } from '../../../../util';
 import { map } from 'rxjs/operators';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { HiddenLeaderboardsInfoComponent } from '../../../../components/tooltips/hidden-leaderboards-info.component';
 import { UnrankedLeaderboardsInfoComponent } from '../../../../components/tooltips/unranked-leaderboards-info.component';
 import { SpinnerComponent } from '../../../../components/spinner/spinner.component';
@@ -101,6 +103,7 @@ export class MapLeaderboardComponent implements OnChanges {
   protected readonly TrackType = TrackType;
   protected readonly GamemodeInfo = GamemodeInfo;
   protected readonly floor = Math.floor;
+  protected readonly LeaderboardFilterType = LeaderboardFilterType;
   protected readonly LeaderboardFilterTypeDropdown = [
     { label: 'Top 10', type: LeaderboardFilterType.TOP10 },
     { label: 'Around', type: LeaderboardFilterType.AROUND },
@@ -123,6 +126,22 @@ export class MapLeaderboardComponent implements OnChanges {
   // with the game version. We'll do fancier stuff at 0.11.0.
   protected readonly activeType = signal<LeaderboardFilterType | null>(null);
   protected readonly activeTags = signal<MapTag[] | null>(null);
+  protected readonly activeCountry = signal<string | null>(null);
+
+  private readonly localUser = toSignal(this.localUserService.user);
+  // Alphabetical, with the local user's country first
+  protected readonly countryOptions = computed(() => {
+    const localCountry = this.localUser()?.country;
+    return Object.entries(ISOCountryCode)
+      .map(([code, label]) => ({ code, label }))
+      .sort((a, b) =>
+        a.code === localCountry
+          ? -1
+          : b.code === localCountry
+            ? 1
+            : a.label.localeCompare(b.label)
+      );
+  });
 
   protected readonly runs = signal<LeaderboardRun[]>([]);
   protected readonly load = new Subject<void>();
@@ -171,7 +190,8 @@ export class MapLeaderboardComponent implements OnChanges {
             this.activeMode(),
             this.activeTrack(),
             this.activeType(),
-            this.activeStyle()
+            this.activeStyle(),
+            this.activeCountry()
           ])
         ),
         tap(() => this.loading.set(true)),
@@ -232,6 +252,11 @@ export class MapLeaderboardComponent implements OnChanges {
       query.filter = 'friends';
     if (this.activeType() === LeaderboardFilterType.AROUND)
       query.filter = 'around';
+
+    // The API doesn't support combining country with friends
+    const country = this.activeCountry();
+    if (country && this.activeType() !== LeaderboardFilterType.FRIENDS)
+      query.country = country;
 
     return this.leaderboardService
       .getRuns(this.map().id, query)
