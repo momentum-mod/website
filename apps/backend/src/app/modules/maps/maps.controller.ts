@@ -607,7 +607,7 @@ export class MapsController {
   @ApiNotFoundResponse({ description: "When the map doesn't exist" })
   @ApiGoneResponse({
     description:
-      "When the filtering by 'around', and the user doesn't have a PB"
+      "When the filtering by 'around', and the user doesn't have a PB (in the given country, if filtering by country)"
   })
   @ApiGoneResponse({
     description:

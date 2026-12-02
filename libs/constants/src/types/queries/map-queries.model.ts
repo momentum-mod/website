@@ -239,6 +239,7 @@ export type MapLeaderboardGetQuery = PagedQuery & {
   filter?: MapRunsGetFilter;
   userIDs?: number[];
   steamIDs?: string[];
+  country?: string;
 };
 
 export type MapLeaderboardGetRunQuery = PagedQuery & {

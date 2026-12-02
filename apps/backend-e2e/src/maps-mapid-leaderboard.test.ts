@@ -270,6 +270,122 @@ describe('Maps', () => {
       });
     });
 
+    describe('GET - country filter', () => {
+      let map, runs;
+      const countries = ['GB', 'DE', null];
+
+      before(async () => {
+        map = await db.createMap();
+        // Times 100, 200, ... 1200, with countries cycling GB, DE, none, so GB
+        // runs are 100, 400, 700, 1000.
+        runs = await Promise.all(
+          arrayFrom(12, async (i) =>
+            db.createLbRun({
+              map,
+              time: (i + 1) * 100,
+              user: await db.createUser({
+                data: { country: countries[i % 3] }
+              })
+            })
+          )
+        );
+      });
+
+      after(async () => {
+        await db.cleanup('leaderboardRun', 'pastRun', 'user', 'mMap');
+      });
+
+      it('should only return runs from that country, ranked within it', async () => {
+        const res = await req.get({
+          url: `maps/${map.id}/leaderboard`,
+          query: { gamemode: Gamemode.AHOP, country: 'GB' },
+          status: 200,
+          validatePaged: { type: LeaderboardRunDto, count: 4 }
+        });
+
+        assert.deepEqual(
+          res.body.data.map(({ rank, time, user }) => [
+            rank,
+            time,
+            user.country
+          ]),
+          [
+            [1, 100, 'GB'],
+            [2, 400, 'GB'],
+            [3, 700, 'GB'],
+            [4, 1000, 'GB']
+          ]
+        );
+      });
+
+      it('should support skip and take', async () => {
+        const res = await req.get({
+          url: `maps/${map.id}/leaderboard`,
+          query: { gamemode: Gamemode.AHOP, country: 'GB', skip: 2, take: 1 },
+          status: 200,
+          validatePaged: {
+            type: LeaderboardRunDto,
+            returnCount: 1,
+            totalCount: 4
+          }
+        });
+
+        matchesPartial(res.body.data[0], { rank: 3, time: 700 });
+      });
+
+      it("should return the page containing the user's country rank with the 'around' filter", async () => {
+        const res = await req.get({
+          url: `maps/${map.id}/leaderboard`,
+          query: {
+            gamemode: Gamemode.AHOP,
+            country: 'GB',
+            filter: 'around',
+            take: 2
+          },
+          status: 200,
+          token: auth.login(runs[9].user),
+          validatePaged: { type: LeaderboardRunDto, returnCount: 2 }
+        });
+
+        assert.deepEqual(
+          res.body.data.map(({ rank, time }) => [rank, time]),
+          [
+            [3, 700],
+            [4, 1000]
+          ]
+        );
+      });
+
+      it("should 410 with the 'around' filter if the user's run isn't in that country", async () => {
+        await req.get({
+          url: `maps/${map.id}/leaderboard`,
+          query: { gamemode: Gamemode.AHOP, country: 'GB', filter: 'around' },
+          status: 410,
+          token: auth.login(runs[1].user)
+        });
+      });
+
+      it('should 400 when combined with userIDs', async () => {
+        await req.get({
+          url: `maps/${map.id}/leaderboard`,
+          query: {
+            gamemode: Gamemode.AHOP,
+            country: 'GB',
+            userIDs: runs[0].userID
+          },
+          status: 400
+        });
+      });
+
+      it('should 400 for an invalid country code', async () => {
+        await req.get({
+          url: `maps/${map.id}/leaderboard`,
+          query: { gamemode: Gamemode.AHOP, country: 'XX' },
+          status: 400
+        });
+      });
+    });
+
     describe("GET - 'friends' filter", () => {
       const mockSteamIDs: bigint[] = [1n, 2n, 3n, 4n, 5n, 6n, 7n, 8n, 9n, 10n];
       let map, user, token, steamService: SteamService;

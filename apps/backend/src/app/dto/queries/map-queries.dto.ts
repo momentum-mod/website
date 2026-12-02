@@ -48,6 +48,7 @@ import {
 import { PagedQueryDto } from './pagination.dto';
 import { QueryDto } from './query.dto';
 import { IsIn, Max } from 'class-validator';
+import { IsCountryCode } from '../../validators';
 
 //#region Get All
 
@@ -312,6 +313,15 @@ export class MapLeaderboardGetQueryDto
     description: 'List of user Steam IDs to limit results to'
   })
   readonly steamIDs?: string[];
+
+  @StringQueryProperty({
+    example: 'GB',
+    description:
+      'ISO 3166-1 alpha-2 country code to limit results to. Ranks are within ' +
+      "the country. Can be combined with the 'around' filter."
+  })
+  @IsCountryCode()
+  readonly country?: string;
 }
 
 export class MapCompletionsGetQueryDto

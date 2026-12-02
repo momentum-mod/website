@@ -48,19 +48,22 @@ export class LeaderboardRunsService {
       userID: loggedInUserID
     });
 
-    if (
-      [query.userIDs, query.steamIDs, query.filter?.[0]].filter(Boolean)
-        .length > 1
-    ) {
+    const filter = query.filter?.[0];
+    const exclusiveFilters = [
+      query.userIDs,
+      query.steamIDs,
+      filter,
+      query.country
+    ].filter(Boolean).length;
+    if (exclusiveFilters > (query.country && filter === 'around' ? 2 : 1)) {
       throw new BadRequestException(
-        'Only one of userIDs, steamIDs or filter may be included'
+        "Only one of userIDs, steamIDs, filter or country may be included, except country with 'around'"
       );
     }
 
     let dbCall: Promise<any>;
     let steamIDs = query.steamIDs?.map(BigInt);
 
-    const filter = query.filter?.[0];
     if (filter) {
       if (!loggedInUserID) {
         throw new UnauthorizedException();
@@ -75,6 +78,7 @@ export class LeaderboardRunsService {
           trackType: query.trackType,
           trackNum: query.trackNum,
           style: query.style,
+          country: query.country,
           userID: loggedInUserID
         });
 
@@ -96,6 +100,7 @@ export class LeaderboardRunsService {
           trackType: query.trackType,
           trackNum: query.trackNum,
           style: query.style,
+          country: query.country,
           skip,
           take
         });
@@ -150,7 +155,8 @@ export class LeaderboardRunsService {
             trackNum: query.trackNum,
             style: query.style,
             ...(steamIDs && { user: { steamID: { in: steamIDs } } }),
-            ...(query.userIDs && { userID: { in: query.userIDs } })
+            ...(query.userIDs && { userID: { in: query.userIDs } }),
+            ...(query.country && { country: query.country })
           }
         })
       ])

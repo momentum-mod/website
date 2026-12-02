@@ -43,6 +43,7 @@ export class LeaderboardRunsDbService {
       // file variations but unneeded for now.
       steamIDs?: bigint[];
       userIDs?: number[];
+      country?: string;
       includeSplits?: IncludeSplits;
     }
   ): Promise<
@@ -73,6 +74,17 @@ export class LeaderboardRunsDbService {
         args.trackNum,
         args.style,
         args.userIDs,
+        skip,
+        take
+      );
+    } else if (args.country) {
+      sql = TypedSql.getLeaderboardRunsFilterCountry(
+        args.mapID,
+        args.gamemode,
+        args.trackType,
+        args.trackNum,
+        args.style,
+        args.country,
         skip,
         take
       );
@@ -184,19 +196,30 @@ export class LeaderboardRunsDbService {
   }
 
   /**
-   * Get the rank of a user's run on a specific leaderboard.
+   * Get the rank of a user's run on a specific leaderboard, or within a single
+   * country on that leaderboard if `country` is given.
    */
   async getUserRank(
-    args: LeaderboardQuery & { userID: number }
+    args: LeaderboardQuery & { userID: number; country?: string }
   ): Promise<number | undefined> {
-    const sql = TypedSql.getLeaderboardRunRank(
-      args.mapID,
-      args.gamemode,
-      args.trackType,
-      args.trackNum,
-      args.style,
-      args.userID
-    );
+    const sql = args.country
+      ? TypedSql.getLeaderboardRunCountryRank(
+          args.mapID,
+          args.gamemode,
+          args.trackType,
+          args.trackNum,
+          args.style,
+          args.country,
+          args.userID
+        )
+      : TypedSql.getLeaderboardRunRank(
+          args.mapID,
+          args.gamemode,
+          args.trackType,
+          args.trackNum,
+          args.style,
+          args.userID
+        );
 
     const runs = args.transaction
       ? await args.transaction.$queryRawTyped(sql)
