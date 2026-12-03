@@ -9,12 +9,17 @@ describe('TimingPipe', () => {
     pipe = new TimingPipe();
   });
 
-  it('should transform a number to a timing string', () => {
-    assert.equal(pipe.transform(1), '1.00');
-    assert.equal(pipe.transform(60), '01:00.00');
-    assert.equal(pipe.transform(3600), '01:00:00');
-    assert.equal(pipe.transform(18.999), '18.99');
-    assert.equal(pipe.transform(18.009), '18.00');
-    assert.equal(pipe.transform(18.01), '18.01');
+  it('should format run times like the game, truncated to milliseconds', () => {
+    assert.equal(pipe.transform(1), '1.000');
+    assert.equal(pipe.transform(60), '1:00.000');
+    assert.equal(pipe.transform(3600), '1:00:00.000');
+    assert.equal(pipe.transform(3725.5), '1:02:05.500');
+    assert.equal(pipe.transform(18.9999), '18.999');
+    assert.equal(pipe.transform(18.009), '18.009');
+  });
+
+  it('should not lose a millisecond to decimal representation error', () => {
+    // Stored as 1.00499999999999989..., which naive truncation shows as 1.004
+    assert.equal(pipe.transform(1.005), '1.005');
   });
 });
