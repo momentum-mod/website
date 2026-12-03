@@ -390,7 +390,7 @@ export class RunSessionService {
       includeSplits: true
     });
 
-    const isPB = !(existingRun && existingRun.time < submittedRun.time);
+    const isPB = !existingRun || submittedRun.time < existingRun.time;
 
     const replayHash = FileStoreService.getHashForBuffer(replayBuffer);
     // We have two quite expensive, independent operations here, including a
