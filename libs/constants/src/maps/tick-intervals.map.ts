@@ -1,12 +1,11 @@
 import { Gamemode } from '../enums/gamemode.enum';
-import { float } from '../types/utils/numeric.type';
+import { double } from '../types/utils/numeric.type';
 import { CompleteMap } from '../types/utils/compete-map.type';
 
 /**
- * The tick intervals (inverse of tickrate) each gamemode uses. In Source
- * they're floats (32-bit), so take care to use f32 rounded values in JS.
- *
- * @see (https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Math/fround)
+ * The tick intervals (inverse of tickrate) each gamemode uses, as the exact
+ * intended values. The engine ticks on the float32 cast of these, but the game
+ * times runs and writes replay headers (format v3+) with these exact doubles.
  *
  * | Tick Rate | Tick Interval |
  * |-----------|---------------|
@@ -16,18 +15,18 @@ import { CompleteMap } from '../types/utils/compete-map.type';
  * | 128       | 0.0078125     |
  */
 // prettier-ignore
-export const TickIntervals: ReadonlyMap<Gamemode, float> = new Map([
-  [Gamemode.AHOP,           Math.fround(0.015)],
-  [Gamemode.BHOP,           Math.fround(0.01)],
-  [Gamemode.BHOP_HL1,       Math.fround(0.01)],
-  [Gamemode.CLIMB_MOM,      Math.fround(0.0078125)],
-  [Gamemode.CLIMB_KZT,      Math.fround(0.0078125)],
-  [Gamemode.CLIMB_16,       Math.fround(0.01)],
-  [Gamemode.CONC,           Math.fround(0.01)],
-  [Gamemode.DEFRAG_CPM,     Math.fround(0.008)],
-  [Gamemode.DEFRAG_VQ3,     Math.fround(0.008)],
-  [Gamemode.DEFRAG_VTG,     Math.fround(0.008)],
-  [Gamemode.RJ,             Math.fround(0.015)],
-  [Gamemode.SJ,             Math.fround(0.015)],
-  [Gamemode.SURF,           Math.fround(0.015)]
+export const TickIntervals: ReadonlyMap<Gamemode, double> = new Map([
+  [Gamemode.AHOP,           0.015],
+  [Gamemode.BHOP,           0.01],
+  [Gamemode.BHOP_HL1,       0.01],
+  [Gamemode.CLIMB_MOM,      0.0078125],
+  [Gamemode.CLIMB_KZT,      0.0078125],
+  [Gamemode.CLIMB_16,       0.01],
+  [Gamemode.CONC,           0.01],
+  [Gamemode.DEFRAG_CPM,     0.008],
+  [Gamemode.DEFRAG_VQ3,     0.008],
+  [Gamemode.DEFRAG_VTG,     0.008],
+  [Gamemode.RJ,             0.015],
+  [Gamemode.SJ,             0.015],
+  [Gamemode.SURF,           0.015]
 ]) satisfies CompleteMap<Gamemode>;

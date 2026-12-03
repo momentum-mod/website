@@ -307,6 +307,45 @@ describe('Session', () => {
           assert.deepEqual(ranksBefore, ranksAfter);
         });
 
+        it('should not treat a time equal to the existing PB as a PB', async () => {
+          // Give user1 the rank 1 run, then submit exactly the same time
+          await prisma.leaderboardRun.updateMany({
+            where: {
+              mapID: map.id,
+              gamemode: Gamemode.AHOP,
+              trackType: TrackType.MAIN,
+              trackNum: 1,
+              style: Style.NORMAL,
+              userID: otherUsers[0].id
+            },
+            data: { userID: user.id }
+          });
+
+          const ranksBefore = await getRuns();
+          const existingPB = ranksBefore.find((run) => run.userID === user.id);
+
+          const res = await submitWithOverrides({
+            beforeSave: (self) => {
+              const header = ReplayFile.Reader.readHeader(self.replayBuffer);
+              ReplayFile.Writer.writeHeader(
+                { ...header, runTime: existingPB.time },
+                self.replayBuffer
+              );
+            }
+          });
+          const completedRun = res.body[0];
+
+          assert.equal(res.statusCode, 200);
+          assert.equal(completedRun.time, existingPB.time);
+          assert.equal(completedRun.isNewPersonalBest, false);
+          assert.equal(completedRun.isNewWorldRecord, false);
+
+          // The existing run keeps its rank and its createdAt (its place in
+          // time ties)
+          const ranksAfter = await getRuns();
+          assert.deepEqual(ranksBefore, ranksAfter);
+        });
+
         it('should assign cosmetic and rank XP for the run', async () => {
           const res = await submitRun();
 
