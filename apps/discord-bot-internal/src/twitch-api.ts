@@ -4,14 +4,18 @@ import { TwitchStream, TwitchUser } from '@momentum/constants';
 
 export class TwitchAPI {
   private token?: string;
-  private tokenExpireAt?: Date;
+  private tokenExpireAt?: number;
 
   private async checkToken() {
-    if (!this.token || !this.tokenExpireAt || new Date() >= this.tokenExpireAt)
+    if (!this.token || !this.tokenExpireAt || Date.now() >= this.tokenExpireAt)
       await this.updateToken();
   }
 
-  private async apiGet(path: string, query: Record<string, any>) {
+  private async apiGet(
+    path: string,
+    query: Record<string, any>,
+    repeat = false
+  ): Promise<{ data: any }> {
     await this.checkToken();
 
     const searchParams = new URLSearchParams();
@@ -35,6 +39,11 @@ export class TwitchAPI {
     );
 
     if (response.status < 200 || response.status >= 300) {
+      if (response.status === 401 && !repeat) {
+        await this.updateToken();
+        return await this.apiGet(path, query, true);
+      }
+
       throw new Error(
         `Failed to fetch twitch api path ${path} with status ${response.status}: ${response.data}`
       );
@@ -65,7 +74,7 @@ export class TwitchAPI {
 
     const body = response.data;
     this.token = body.access_token;
-    this.tokenExpireAt = new Date(Date.now() + body.expires_in * 1000);
+    this.tokenExpireAt = Date.now() + (body.expires_in - 60) * 1000;
   }
 
   private categoryNames = new Map<string, string>();
@@ -81,19 +90,18 @@ export class TwitchAPI {
   }
 
   async getLiveMomentumModStreams(): Promise<TwitchStream[]> {
+    const gameStreams = await this.apiGet('helix/streams', {
+      game_id: config.twitch_momentum_mod_game_id
+    }).then(({ data }) => data);
+
     const additionalStreams =
       config.twitch_momentum_mod_official_channels.length > 0
-        ? this.apiGet('helix/streams', {
+        ? await this.apiGet('helix/streams', {
             user_id: config.twitch_momentum_mod_official_channels
-          })
-        : Promise.resolve({ data: [] });
+          }).then(({ data }) => data)
+        : [];
 
-    return await Promise.all([
-      this.apiGet('helix/streams', {
-        game_id: config.twitch_momentum_mod_game_id
-      }),
-      additionalStreams
-    ]).then((arr) => arr.flatMap(({ data }) => data));
+    return [...gameStreams, ...additionalStreams];
   }
 
   async getStreams(ids: string[]): Promise<TwitchStream[]> {
