@@ -841,7 +841,7 @@ describe('RunProcessor', () => {
     it('should throw for mismatching tick interval', () => {
       processor = createProcessor({
         session: { timestamps },
-        header: { tickInterval: Math.fround(0.015) }
+        header: { tickInterval: 0.015 }
       });
 
       mock.timers.tick(runTimeMS);

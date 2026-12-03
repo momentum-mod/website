@@ -11,7 +11,7 @@ export const ReplayHeaderStub: ReplayHeader = {
   mapHash: 'A'.repeat(40),
   gamemode: Gamemode.BHOP,
   compression: 0,
-  tickInterval: 0.00999999991324,
+  tickInterval: 0.01,
   playerSteamID: 1n,
   playerName: 'Abstract Barry',
   trackType: TrackType.MAIN,
