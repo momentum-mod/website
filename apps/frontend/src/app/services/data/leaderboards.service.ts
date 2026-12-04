@@ -5,7 +5,9 @@ import {
   LeaderboardStats,
   MapLeaderboardGetQuery,
   MapLeaderboardGetRunQuery,
-  PagedResponse
+  MapTrackStatsGetQuery,
+  PagedResponse,
+  TrackStats
 } from '@momentum/constants';
 import { HttpService } from './http.service';
 
@@ -34,5 +36,12 @@ export class LeaderboardsService {
 
   getLeaderboardStats(mapID: number): Observable<LeaderboardStats[]> {
     return this.http.get<LeaderboardStats[]>(`maps/${mapID}/leaderboardStats`);
+  }
+
+  getTrackStats(
+    mapID: number,
+    query: MapTrackStatsGetQuery
+  ): Observable<TrackStats[]> {
+    return this.http.get<TrackStats[]>(`maps/${mapID}/playStats`, { query });
   }
 }

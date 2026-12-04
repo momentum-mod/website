@@ -48,6 +48,7 @@ import { CommonModule, DatePipe, NgClass } from '@angular/common';
 import { IconComponent } from '../../../icons';
 import { SpinnerDirective } from '../../../directives/spinner.directive';
 import { PluralPipe } from '../../../pipes/plural.pipe';
+import { PlaytimePipe } from '../../../pipes/playtime.pipe';
 import { ThousandsSuffixPipe } from '../../../pipes/thousands-suffix.pipe';
 import { AvatarComponent } from '../../../components/avatar/avatar.component';
 import { PopoverComponent } from '../../../components/popover/popover.component';
@@ -79,6 +80,7 @@ enum MapInfoSection {
     DatePipe,
     PluralPipe,
     ThousandsSuffixPipe,
+    PlaytimePipe,
     AvatarComponent,
     CommonModule,
     PopoverComponent
