@@ -200,23 +200,32 @@ prismaWrapper(async (prisma: PrismaClient) => {
 
   const dir = path.join(__dirname, '../../scripts/assets');
   // Real maps with their real zones, so seeded maps can be loaded in-game with
-  // valid tracks. The first few maps get these names (approved, surf) so they
-  // match local copies of the maps; every other map uses the first one's BSP
-  // and zones. surf_lt_omnific and surf_classics have lots of tracks, handy
-  // for testing UI with many stages/bonuses.
-  const realMaps = ['surf_fruits', 'surf_lt_omnific', 'surf_classics'].map(
-    (name) => {
-      const bsp = readFileSync(path.join(dir, `${name}.bsp`));
-      const zones = readFileSync(path.join(dir, `${name}.json`), 'utf8');
-      return {
-        name,
-        bsp,
-        bspHash: createHash('sha1').update(bsp).digest('hex'),
-        zones,
-        zoneHash: createHash('sha1').update(zones).digest('hex')
-      };
-    }
-  );
+  // valid tracks. The first few maps get these names (approved, in that
+  // gamemode) so they match local copies of the maps; every other map uses the
+  // first one's BSP and zones. surf_lt_omnific and surf_classics have lots of
+  // tracks, handy for testing UI with many stages/bonuses; bhop_eazy is linear;
+  // test_timer_zones is small, so quick to complete runs on.
+  const realMaps = (
+    [
+      ['surf_fruits', Gamemode.SURF],
+      ['surf_lt_omnific', Gamemode.SURF],
+      ['surf_classics', Gamemode.SURF],
+      ['bhop_eazy', Gamemode.BHOP],
+      // No prefix, so the game uses mom_gamemode_fallback, Surf by default
+      ['test_timer_zones', Gamemode.SURF]
+    ] as const
+  ).map(([name, gamemode]) => {
+    const bsp = readFileSync(path.join(dir, `${name}.bsp`));
+    const zones = readFileSync(path.join(dir, `${name}.json`), 'utf8');
+    return {
+      name,
+      gamemode,
+      bsp,
+      bspHash: createHash('sha1').update(bsp).digest('hex'),
+      zones,
+      zoneHash: createHash('sha1').update(zones).digest('hex')
+    };
+  });
 
   let imageBuffers: Array<{
     small: Buffer;
@@ -594,7 +603,7 @@ prismaWrapper(async (prisma: PrismaClient) => {
 
       const zones = JSON.parse(realMap.zones);
       const numModes = isNamedMap ? 1 : randRange(vars.modesPerLeaderboard);
-      const modesSet = new Set<Gamemode>(isNamedMap ? [Gamemode.SURF] : []);
+      const modesSet = new Set<Gamemode>(isNamedMap ? [namedMap.gamemode] : []);
       while (modesSet.size < numModes) {
         modesSet.add(Random.enumValue(Gamemode));
       }
@@ -617,10 +626,15 @@ prismaWrapper(async (prisma: PrismaClient) => {
             trackType: TrackType.MAIN,
             trackNum: 1
           },
-          ...arrayFrom(zones.tracks.main.zones.segments.length, (i) => ({
-            trackType: TrackType.STAGE,
-            trackNum: i + 1
-          })),
+          ...arrayFrom(
+            Zone.isLinearMainTrack(zones)
+              ? 0
+              : zones.tracks.main.zones.segments.length,
+            (i) => ({
+              trackType: TrackType.STAGE,
+              trackNum: i + 1
+            })
+          ),
           ...arrayFrom(zones.tracks.bonuses?.length ?? 0, (i) => ({
             trackType: TrackType.BONUS,
             trackNum: i + 1
