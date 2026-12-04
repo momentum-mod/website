@@ -132,6 +132,18 @@ assertTypeCorrespondence<
   { mapID: OmitMe; timePlayed: number }
 >();
 
+import { UserMapStats } from './models';
+import { UserMapStats as PUserMapStats } from '@momentum/db';
+assertTypeCorrespondence<UserMapStats, PUserMapStats, { timePlayed: number }>();
+
+import { UserTrackStats } from './models';
+import { UserTrackStats as PUserTrackStats } from '@momentum/db';
+assertTypeCorrespondence<
+  UserTrackStats,
+  PUserTrackStats,
+  { timePlayed: number }
+>();
+
 import { MapSubmission } from './models';
 import { MapSubmission as PMapSubmission } from '@momentum/db';
 assertTypeCorrespondence<
@@ -200,6 +212,9 @@ type TransformPrismaType<Obj extends object, Schema extends Partial<Record<keyof
             ? DateString | null
             : Obj[K] extends Date
               ? DateString
+              // Nullable BigInts serialize to numbers; non-null ones need an explicit `number`
+              : Obj[K] extends bigint | null
+                ? null extends Obj[K] ? number | null : Obj[K]
               // Hack to remove JsonValue, since we can't currently make our models
               // extend JsonObject. https://github.com/momentum-mod/website/issues/855
               : Obj[K] extends Prisma.JsonValue

@@ -241,6 +241,10 @@ export type MapLeaderboardGetQuery = PagedQuery & {
   steamIDs?: string[];
 };
 
+export type MapTrackStatsGetQuery = {
+  gamemode: Gamemode;
+};
+
 export type MapLeaderboardGetRunQuery = PagedQuery & {
   gamemode: Gamemode;
   trackType?: TrackType; // Default 0
