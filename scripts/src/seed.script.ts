@@ -65,6 +65,7 @@ import sharp from 'sharp';
 import { v4 as uuidv4 } from 'uuid';
 import { prismaWrapper } from './prisma-wrapper.util';
 import { nuke } from './reset.util';
+import { seedPlayStats } from './seed-play-stats.util';
 
 //#region Configuration
 // Can be overridden with --key=N or --key=N-M
@@ -778,11 +779,8 @@ prismaWrapper(async (prisma: PrismaClient) => {
             create: {
               reviews: Random.int(10000),
               subscriptions: Random.int(10000),
-              plays: Random.int(10000),
-              favorites: Random.int(10000),
-              completions: Random.int(10000),
-              uniqueCompletions: Random.int(10000),
-              timePlayed: Random.int(10000)
+              // plays, completions and timePlayed come from seedPlayStats
+              favorites: Random.int(10000)
             }
           },
           reviews: {
@@ -1460,6 +1458,9 @@ prismaWrapper(async (prisma: PrismaClient) => {
   //#endregion
 
   //#endregion
+
+  console.log('Creating play stats');
+  await seedPlayStats(prisma);
 
   await valkey.quit();
 
