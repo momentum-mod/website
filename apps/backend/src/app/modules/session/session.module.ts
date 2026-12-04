@@ -9,6 +9,7 @@ import { KillswitchModule } from '../killswitch/killswitch.module';
 import { ValkeyModule } from '../valkey/valkey.module';
 import { RunsModule } from '../runs/runs.module';
 import { RankingModule } from '../ranking/ranking.module';
+import { StatsModule } from '../stats/stats.module';
 
 @Module({
   imports: [
@@ -19,7 +20,8 @@ import { RankingModule } from '../ranking/ranking.module';
     forwardRef(() => MapsModule),
     KillswitchModule,
     RankingModule,
-    forwardRef(() => RunsModule)
+    forwardRef(() => RunsModule),
+    StatsModule
   ],
   controllers: [SessionController],
   providers: [RunSessionService],

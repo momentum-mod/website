@@ -1,5 +1,5 @@
 import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
-import { E2ETestMMap, NULL_ID } from '@momentum/test-utils';
+import { E2ETestMMap, matchesPartial, NULL_ID } from '@momentum/test-utils';
 import * as assert from 'node:assert/strict';
 import {
   AdminActivityType,
@@ -7,6 +7,7 @@ import {
   MapStatus,
   Role,
   runPath,
+  Style,
   TrackType
 } from '@momentum/constants';
 import { LeaderboardRun, TypedSql, User } from '@momentum/db';
@@ -187,6 +188,139 @@ describe('Admin', () => {
 
       it('should 401 when no access token is provided', async () => {
         await req.unauthorizedTest('admin/delete-run', 'post');
+      });
+    });
+
+    describe('POST play stats', () => {
+      let user: User, adminToken: string, map: E2ETestMMap;
+
+      const completed = {
+        completions: 3,
+        firstCompletionDate: new Date(),
+        firstCompletionAttempts: 5,
+        firstCompletionTimePlayed: 1000
+      };
+
+      const getTrackStats = (trackType = TrackType.MAIN, trackNum = 1) =>
+        prisma.userTrackStats.findUnique({
+          where: {
+            userID_mapID_gamemode_trackType_trackNum: {
+              userID: user.id,
+              mapID: map.id,
+              gamemode: Gamemode.AHOP,
+              trackType,
+              trackNum
+            }
+          }
+        });
+
+      const deleteRun = (run: LeaderboardRun) =>
+        req.post({
+          url: 'admin/delete-run',
+          body: {
+            mapID: run.mapID,
+            gamemode: run.gamemode,
+            trackType: run.trackType,
+            trackNum: run.trackNum,
+            style: run.style,
+            userID: run.userID,
+            reason: 'cheated'
+          },
+          status: 204,
+          token: adminToken
+        });
+
+      before(async () => {
+        [, adminToken] = await db.createAndLoginUser({
+          data: { roles: Role.ADMIN }
+        });
+        map = await db.createMapWithFullLeaderboards({
+          status: MapStatus.APPROVED
+        });
+      });
+
+      beforeEach(async () => {
+        user = await db.createUser();
+      });
+
+      afterEach(async () => {
+        await db.cleanup('leaderboardRun', 'pastRun', 'userTrackStats');
+      });
+
+      after(async () => {
+        await db.cleanup('user', 'mMap');
+      });
+
+      it("should clear the track's completions but keep attempts", async () => {
+        const run = await db.createLbRun({ map, user });
+        await prisma.userTrackStats.createMany({
+          data: [
+            {
+              userID: user.id,
+              mapID: map.id,
+              gamemode: Gamemode.AHOP,
+              trackType: TrackType.MAIN,
+              trackNum: 1,
+              attempts: 10,
+              timePlayed: 5000,
+              ...completed
+            },
+            // A completion on another track, with no run of its own
+            {
+              userID: user.id,
+              mapID: map.id,
+              gamemode: Gamemode.AHOP,
+              trackType: TrackType.STAGE,
+              trackNum: 1,
+              attempts: 10,
+              timePlayed: 5000,
+              ...completed
+            }
+          ]
+        });
+
+        await deleteRun(run);
+
+        assert.ok(
+          matchesPartial(await getTrackStats(), {
+            attempts: 10,
+            completions: 0,
+            firstCompletionDate: null,
+            firstCompletionAttempts: null,
+            firstCompletionTimePlayed: null
+          })
+        );
+        assert.ok(
+          matchesPartial(await getTrackStats(TrackType.STAGE, 1), {
+            completions: 3
+          })
+        );
+        // Map completions only count the main track
+        assert.ok(
+          matchesPartial(
+            await prisma.mapStats.findUnique({ where: { mapID: map.id } }),
+            { plays: 1, completions: 0, uniqueCompletions: 0 }
+          )
+        );
+      });
+
+      it('should keep completions if a run in another style is left', async () => {
+        const run = await db.createLbRun({ map, user });
+        await db.createLbRun({ map, user, style: Style.BACKWARDS });
+        await prisma.userTrackStats.create({
+          data: {
+            userID: user.id,
+            mapID: map.id,
+            gamemode: Gamemode.AHOP,
+            trackType: TrackType.MAIN,
+            trackNum: 1,
+            ...completed
+          }
+        });
+
+        await deleteRun(run);
+
+        assert.ok(matchesPartial(await getTrackStats(), { completions: 3 }));
       });
     });
   });

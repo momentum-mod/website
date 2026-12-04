@@ -41,7 +41,8 @@ import {
   UsersGetQueryDto,
   FollowDto,
   MapsGetAllUserSubmissionQueryDto,
-  CreateFollowsDto
+  CreateFollowsDto,
+  UserMapPlayStatsDto
 } from '../../dto';
 import { ParseInt32SafePipe } from '../../pipes';
 import { UsersService } from '../users/users.service';
@@ -343,6 +344,27 @@ export class UserController {
       query.type,
       query.data
     );
+  }
+
+  //#endregion
+
+  //#region Play Stats
+
+  @Get('/maps/:mapID/playStats')
+  @ApiOperation({ summary: "Returns the local user's play stats on a map" })
+  @ApiParam({
+    name: 'mapID',
+    type: Number,
+    description: 'Target Map ID',
+    required: true
+  })
+  @ApiOkResponse({ type: UserMapPlayStatsDto })
+  @ApiNotFoundResponse({ description: 'The map does not exist' })
+  getMapPlayStats(
+    @LoggedInUser('id') userID: number,
+    @Param('mapID', ParseInt32SafePipe) mapID: number
+  ): Promise<UserMapPlayStatsDto> {
+    return this.mapsService.getUserPlayStats(mapID, userID);
   }
 
   //#endregion

@@ -142,6 +142,8 @@ describe('Session', () => {
           }
         });
 
+        // Map completions are derived from these
+        await prisma.userTrackStats.deleteMany({ where: { mapID: map.id } });
         await prisma.mapStats.update({
           where: { mapID: map.id },
           data: { completions: 0, uniqueCompletions: 0 }

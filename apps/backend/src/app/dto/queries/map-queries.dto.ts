@@ -22,6 +22,7 @@ import {
   MapRunsGetFilter,
   MapLeaderboardGetRunQuery,
   MapCompletionsGetQuery,
+  MapTrackStatsGetQuery,
   MapSortType,
   MapCreditType,
   MapsGetAllUserSubmissionFilter,
@@ -323,6 +324,11 @@ export class MapCompletionsGetQueryDto
 
   @EnumQueryProperty(Style, { required: false })
   style = Style.NORMAL;
+}
+
+export class MapTrackStatsGetQueryDto implements MapTrackStatsGetQuery {
+  @EnumQueryProperty(Gamemode, { required: true })
+  readonly gamemode: Gamemode;
 }
 
 export class MapLeaderboardGetRunQueryDto

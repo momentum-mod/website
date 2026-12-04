@@ -13,6 +13,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { FileStoreModule } from '../filestore/file-store.module';
 import { ReportsModule } from '../reports/reports.module';
+import { StatsModule } from '../stats/stats.module';
 
 @Module({
   imports: [
@@ -25,7 +26,8 @@ import { ReportsModule } from '../reports/reports.module';
     UserCacheModule,
     NotificationsModule,
     FileStoreModule,
-    ReportsModule
+    ReportsModule,
+    StatsModule
   ],
   controllers: [AdminController],
   providers: [AdminService, AdminActivityService, NotificationsService],
