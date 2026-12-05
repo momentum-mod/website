@@ -9,11 +9,11 @@ import {
 } from '@nestjs/websockets';
 import {
   CreateRunSessionDto,
-  LobbyStatusDto,
   MapLobbyPlayerCountsDto,
   MapLobbyPlayerCountsQueryDto,
   PlayerChatBansListDto,
   PlayerChatBansQueryDto,
+  PlayerStatusDto,
   RunSessionIdDto,
   RunSessionResponseDto,
   UpdateRunSessionDto,
@@ -23,7 +23,7 @@ import {
 import { WsExceptionFilter } from '../../filters/ws-exception.filter';
 import { AuthenticatedWebSocket } from '../websockets/websocket.adapter';
 import { RunSessionService } from '../session/run/run-session.service';
-import { LobbyService } from '../lobby/lobby.service';
+import { PlayerStatusService } from '../player-status/player-status.service';
 import { BansService } from '../reports/bans.service';
 
 /**
@@ -32,8 +32,8 @@ import { BansService } from '../reports/bans.service';
  * This is a thin transport layer: each handler frames an incoming message, hands
  * it to the relevant subsystem service, and wraps the result back into a
  * `{ event, data }` response. Business logic lives in the services (run sessions
- * in {@link RunSessionService}, lobby tracking in {@link LobbyService}, chat ban
- * lookups in {@link BansService}), so new
+ * in {@link RunSessionService}, lobby and map tracking in
+ * {@link PlayerStatusService}, chat ban lookups in {@link BansService}), so new
  * subsystems are added as a new service plus a handful of delegating handlers
  * here.
  */
@@ -43,12 +43,12 @@ import { BansService } from '../reports/bans.service';
 export class GameConnectionGateway implements OnGatewayDisconnect {
   constructor(
     private readonly runSession: RunSessionService,
-    private readonly lobby: LobbyService,
+    private readonly playerStatus: PlayerStatusService,
     private readonly bans: BansService
   ) {}
 
   handleDisconnect(client: AuthenticatedWebSocket) {
-    void this.lobby.handleDisconnect(client);
+    void this.playerStatus.handleDisconnect(client);
   }
 
   @SubscribeMessage('runsession.create')
@@ -96,24 +96,47 @@ export class GameConnectionGateway implements OnGatewayDisconnect {
     };
   }
 
-  @SubscribeMessage('lobby.update')
-  async updateLobbyStatus(
+  @SubscribeMessage('status.update')
+  async updateStatus(
     @ConnectedSocket() client: AuthenticatedWebSocket,
-    @MessageBody() data: LobbyStatusDto
+    @MessageBody() data: PlayerStatusDto
   ): Promise<WsResponse<null>> {
     return {
-      event: 'lobby.update',
-      data: await this.lobby.updateStatus(client, data)
+      event: 'status.update',
+      data: await this.playerStatus.updateStatus(client, data)
     };
   }
 
+  @SubscribeMessage('status.clear')
+  async clearStatus(
+    @ConnectedSocket() client: AuthenticatedWebSocket
+  ): Promise<WsResponse<null>> {
+    return {
+      event: 'status.clear',
+      data: await this.playerStatus.clearStatus(client)
+    };
+  }
+
+  // Old name for status.update, still sent by 0.10.9 clients
+  @SubscribeMessage('lobby.update')
+  async updateStatusLegacy(
+    @ConnectedSocket() client: AuthenticatedWebSocket,
+    @MessageBody() data: PlayerStatusDto
+  ): Promise<WsResponse<null>> {
+    return {
+      event: 'lobby.update',
+      data: await this.playerStatus.updateStatus(client, data)
+    };
+  }
+
+  // Old name for status.clear, still sent by 0.10.9 clients
   @SubscribeMessage('lobby.leave')
-  async leaveLobby(
+  async clearStatusLegacy(
     @ConnectedSocket() client: AuthenticatedWebSocket
   ): Promise<WsResponse<null>> {
     return {
       event: 'lobby.leave',
-      data: await this.lobby.leaveLobby(client)
+      data: await this.playerStatus.clearStatus(client)
     };
   }
 
@@ -124,7 +147,7 @@ export class GameConnectionGateway implements OnGatewayDisconnect {
     return new WsResponseDto(
       MapLobbyPlayerCountsDto,
       'lobby.mapcounts',
-      await this.lobby.getMapPlayerCounts(data.gamemode)
+      await this.playerStatus.getMapPlayerCounts(data.gamemode)
     );
   }
 

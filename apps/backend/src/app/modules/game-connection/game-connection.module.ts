@@ -1,11 +1,11 @@
 import { Module } from '@nestjs/common';
 import { GameConnectionGateway } from './game-connection.gateway';
 import { SessionModule } from '../session/session.module';
-import { LobbyModule } from '../lobby/lobby.module';
+import { PlayerStatusModule } from '../player-status/player-status.module';
 import { ReportsModule } from '../reports/reports.module';
 
 @Module({
-  imports: [SessionModule, LobbyModule, ReportsModule],
+  imports: [SessionModule, PlayerStatusModule, ReportsModule],
   providers: [GameConnectionGateway]
 })
 export class GameConnectionModule {}

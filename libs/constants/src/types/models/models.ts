@@ -565,7 +565,7 @@ export interface RunSession {
  * WebSocket. `lobbyID` is only set while in a lobby, `mapID`/`gamemode` only
  * while on a map, and `spectatingSteamID` only while spectating a lobby member.
  */
-export interface LobbyStatus {
+export interface PlayerStatus {
   lobbyID?: string;
   isMapLobby: boolean;
   mapID?: number;

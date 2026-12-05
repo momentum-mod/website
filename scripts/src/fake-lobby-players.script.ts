@@ -5,7 +5,7 @@ import * as Enum from '@momentum/enum';
 // Adds fake players to map lobbies in Valkey, for testing the game's map
 // selector player counts without real players.
 //
-// The keys mirror LobbyService's storage. Fake players have negative user IDs
+// The keys mirror PlayerStatusService's storage. Fake players have negative user IDs
 // so they can't clash with real ones, and never expire. A real player joining
 // or leaving a map lobby in the same gamemode does set a 3 minute expiry on the
 // keys though, after which the fake players need setting again.
@@ -21,9 +21,9 @@ Commands:
 `;
 
 /** Sorted set of user IDs in a map's lobbies, suffixed `<gamemode>:<mapID>`. */
-const MAP_MEMBERS_PREFIX = 'lobby:map:';
+const MAP_MEMBERS_PREFIX = 'playerstatus:map:';
 /** Sorted set of map IDs with anyone in their lobbies, suffixed `<gamemode>`. */
-const ACTIVE_MAPS_PREFIX = 'lobby:maps:';
+const ACTIVE_MAPS_PREFIX = 'playerstatus:maps:';
 
 const mapMembersKey = (gamemode: number, mapID: number | string) =>
   `${MAP_MEMBERS_PREFIX}${gamemode}:${mapID}`;
