@@ -52,7 +52,13 @@ describe('Run announcements', () => {
 
   afterEach(async () => {
     await Promise.all(openClients.map((c) => c.close()));
-    const [, keys] = await valkey.scan(0, 'MATCH', 'lobby:*', 'COUNT', 1000);
+    const [, keys] = await valkey.scan(
+      0,
+      'MATCH',
+      'playerstatus:*',
+      'COUNT',
+      1000
+    );
     if (keys.length > 0) await valkey.del(...keys);
     await db.cleanup('pastRun', 'leaderboardRun', 'user');
   });
@@ -62,7 +68,7 @@ describe('Run announcements', () => {
     const [user, token] = await db.createAndLoginGameUser();
     const client = await WebsocketTestClient.connect(wsUrl, token);
     openClients.push(client);
-    const res = await client.sendAndAwait('lobby.update', status);
+    const res = await client.sendAndAwait('status.update', status);
     assert.equal(res.data, null);
     return { user, client };
   }
@@ -90,7 +96,7 @@ describe('Run announcements', () => {
   async function setUpPlayers() {
     const runnerClient = await WebsocketTestClient.connect(wsUrl, runnerToken);
     openClients.push(runnerClient);
-    await runnerClient.sendAndAwait('lobby.update', inLobby(map.id));
+    await runnerClient.sendAndAwait('status.update', inLobby(map.id));
 
     return {
       runnerClient,
