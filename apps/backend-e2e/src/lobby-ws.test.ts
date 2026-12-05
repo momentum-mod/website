@@ -107,6 +107,122 @@ describe('Game Connection Gateway - lobbies', () => {
       );
     });
 
+    it('should record the map of a player not in a lobby', async () => {
+      const client = await connect();
+
+      const res = await client.sendAndAwait('lobby.update', {
+        isMapLobby: false,
+        mapID: 10,
+        gamemode: Gamemode.AHOP
+      });
+
+      assert.equal(res.data, null);
+      assert.deepEqual(await lobbyService.getStatus(user.id), {
+        lobbyID: undefined,
+        isMapLobby: false,
+        mapID: 10,
+        gamemode: Gamemode.AHOP
+      });
+      assert.deepEqual(await lobbyService.getMapPlayers(Gamemode.AHOP, 10), [
+        user.id
+      ]);
+      assert.deepEqual(
+        (await lobbyService.getMapPlayerCounts(Gamemode.AHOP)).counts,
+        []
+      );
+    });
+
+    it('should return an error for a map lobby with no lobby ID', async () => {
+      const client = await connect();
+
+      const res = await client.sendAndAwait('lobby.update', {
+        isMapLobby: true,
+        mapID: 10,
+        gamemode: Gamemode.AHOP
+      });
+
+      assert.ok(res.data?.error);
+      assert.equal(await lobbyService.getStatus(user.id), null);
+    });
+
+    it('should return an error for a status with no lobby or map', async () => {
+      const client = await connect();
+
+      const res = await client.sendAndAwait('lobby.update', {
+        isMapLobby: false
+      });
+
+      assert.ok(res.data?.error);
+      assert.equal(await lobbyService.getStatus(user.id), null);
+    });
+
+    it('should record who the player is spectating', async () => {
+      const client = await connect();
+
+      await client.sendAndAwait('lobby.update', {
+        lobbyID: LOBBY_A,
+        isMapLobby: true,
+        mapID: 10,
+        gamemode: Gamemode.AHOP,
+        spectatingSteamID: '76561198000000001'
+      });
+
+      assert.equal(
+        (await lobbyService.getStatus(user.id)).spectatingSteamID,
+        '76561198000000001'
+      );
+      assert.deepEqual(await lobbyService.getLobbyMemberStatuses(LOBBY_A), [
+        {
+          userID: user.id,
+          status: {
+            lobbyID: LOBBY_A,
+            isMapLobby: true,
+            mapID: 10,
+            gamemode: Gamemode.AHOP,
+            spectatingSteamID: '76561198000000001'
+          }
+        }
+      ]);
+
+      await client.sendAndAwait('lobby.update', {
+        lobbyID: LOBBY_A,
+        isMapLobby: true,
+        mapID: 10,
+        gamemode: Gamemode.AHOP
+      });
+
+      assert.equal(
+        (await lobbyService.getStatus(user.id)).spectatingSteamID,
+        undefined
+      );
+    });
+
+    it('should move the player off their previous map', async () => {
+      const client = await connect();
+
+      await client.sendAndAwait('lobby.update', {
+        lobbyID: LOBBY_A,
+        isMapLobby: false,
+        mapID: 10,
+        gamemode: Gamemode.AHOP
+      });
+      await client.sendAndAwait('lobby.update', {
+        lobbyID: LOBBY_A,
+        isMapLobby: false,
+        mapID: 11,
+        gamemode: Gamemode.BHOP
+      });
+
+      assert.deepEqual(await lobbyService.getMapPlayers(Gamemode.AHOP, 10), []);
+      assert.deepEqual(await lobbyService.getMapPlayers(Gamemode.BHOP, 11), [
+        user.id
+      ]);
+
+      await client.sendAndAwait('lobby.leave');
+
+      assert.deepEqual(await lobbyService.getMapPlayers(Gamemode.BHOP, 11), []);
+    });
+
     it('should move the player out of their previous lobby', async () => {
       const client = await connect();
 

@@ -46,6 +46,8 @@ import { RunProcessor } from './run-processor.class';
 import { ValkeyService } from '../../valkey/valkey.service';
 import { RunFileStoreService } from '../../filestore/run-file-store.service';
 import { LeaderboardRunsDbService } from '../../runs/leaderboard-runs-db.service';
+import { RunAnnouncementsService } from '../../run-announcements/run-announcements.service';
+import { StyleResult } from '../../run-announcements/run-announcements';
 
 @Injectable()
 export class RunSessionService {
@@ -58,7 +60,8 @@ export class RunSessionService {
     private readonly xpSystems: XpSystemsService,
     private readonly mapsService: MapsService,
     private readonly leaderboardRunsDbService: LeaderboardRunsDbService,
-    private readonly killswitch: KillswitchService
+    private readonly killswitch: KillswitchService,
+    private readonly runAnnouncements: RunAnnouncementsService
   ) {}
 
   //#region Run Session (game WebSocket)
@@ -342,7 +345,22 @@ export class RunSessionService {
       )
     );
 
-    return results;
+    void this.runAnnouncements.announce(
+      {
+        userID,
+        steamID: user.steamID?.toString() ?? '',
+        alias: user.alias,
+        mapID: processedRun.mapID,
+        mapName: map.name,
+        gamemode: processedRun.gamemode,
+        trackType: processedRun.trackType,
+        trackNum: processedRun.trackNum,
+        time: processedRun.time
+      },
+      results.map(({ styleResult }) => styleResult)
+    );
+
+    return results.map(({ completedRun }) => completedRun);
   }
 
   private static processSubmittedRun(
@@ -378,7 +396,7 @@ export class RunSessionService {
     submittedRun: ProcessedRun,
     replayBuffer: Buffer,
     style: Style
-  ): Promise<CompletedRunDto> {
+  ): Promise<{ completedRun: CompletedRunDto; styleResult: StyleResult }> {
     const [existingRun] = await this.leaderboardRunsDbService.getRankedRuns({
       mapID: submittedRun.mapID,
       gamemode: submittedRun.gamemode,
@@ -395,26 +413,27 @@ export class RunSessionService {
     const replayHash = FileStoreService.getHashForBuffer(replayBuffer);
     // We have two quite expensive, independent operations here, including a
     // file store. So we may as well run in parallel and await them both.
-    const [{ newPB, xpGain, isWR, lastPB, totalRuns, worldRecord }] =
-      await Promise.all([
-        this.db.$transaction((tx) =>
-          this.updateLeaderboards(
-            tx,
-            submittedRun,
-            style,
-            isPB,
-            existingRun,
-            replayHash
+    const [
+      { newPB, xpGain, isWR, lastPB, totalRuns, worldRecord, previousWR }
+    ] = await Promise.all([
+      this.db.$transaction((tx) =>
+        this.updateLeaderboards(
+          tx,
+          submittedRun,
+          style,
+          isPB,
+          existingRun,
+          replayHash
+        )
+      ),
+      isPB
+        ? this.updateReplayFiles(
+            replayBuffer,
+            replayHash,
+            existingRun?.replayHash
           )
-        ),
-        isPB
-          ? this.updateReplayFiles(
-              replayBuffer,
-              replayHash,
-              existingRun?.replayHash
-            )
-          : Promise.resolve()
-      ]);
+        : Promise.resolve()
+    ]);
 
     if (isWR) {
       await this.db.activity.create({
@@ -434,17 +453,28 @@ export class RunSessionService {
       });
     }
 
-    return DtoFactory(CompletedRunDto, {
-      time: submittedRun.time,
-      style,
-      isNewPersonalBest: isPB,
-      isNewWorldRecord: isWR,
-      xp: xpGain,
-      newPersonalBest: newPB,
-      lastPersonalBest: lastPB,
-      worldRecord,
-      totalRuns
-    });
+    return {
+      completedRun: DtoFactory(CompletedRunDto, {
+        time: submittedRun.time,
+        style,
+        isNewPersonalBest: isPB,
+        isNewWorldRecord: isWR,
+        xp: xpGain,
+        newPersonalBest: newPB,
+        lastPersonalBest: lastPB,
+        worldRecord,
+        totalRuns
+      }),
+      styleResult: {
+        style,
+        isWR,
+        isPB,
+        rank: newPB?.rank,
+        totalRuns,
+        previousPBTime: existingRun?.time,
+        previousWRTime: previousWR?.time
+      }
+    };
   }
 
   private async updateLeaderboards(
@@ -455,10 +485,11 @@ export class RunSessionService {
     existingRun?: LeaderboardRun,
     replayHash?: string
   ): Promise<{
-    newPB?: LeaderboardRun;
+    newPB?: LeaderboardRun & { rank?: number };
     lastPB?: LeaderboardRun;
     isWR: boolean;
     worldRecord?: LeaderboardRun;
+    previousWR?: LeaderboardRun;
     totalRuns: number;
     xpGain: XpGainDto;
   }> {
@@ -575,7 +606,8 @@ export class RunSessionService {
         isWR: false,
         totalRuns,
         lastPB: existingRun,
-        worldRecord: existingWorldRecord
+        worldRecord: existingWorldRecord,
+        previousWR: existingWorldRecord
       };
     }
 
@@ -654,7 +686,8 @@ export class RunSessionService {
       newPB,
       lastPB: existingRun,
       isWR,
-      worldRecord: isWR ? newPB : existingWorldRecord
+      worldRecord: isWR ? newPB : existingWorldRecord,
+      previousWR: existingWorldRecord
     };
   }
 

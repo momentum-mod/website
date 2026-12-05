@@ -37,6 +37,7 @@ export * from './run/run-session.dto';
 export * from './run/completed-run.dto';
 export * from './run/map-completion.dto';
 export * from './run/run-session-timestamp.dto';
+export * from './run/run-announcement.dto';
 export * from './user/user.dto';
 export * from './user/follow.dto';
 export * from './user/profile.dto';

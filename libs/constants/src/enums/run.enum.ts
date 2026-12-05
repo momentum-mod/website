@@ -32,3 +32,13 @@ export class RunValidationError extends Error {
     this.code = type;
   }
 }
+
+/** Why a player was sent a run announcement. Bit flags. */
+export enum RunAnnouncementReason {
+  /** A main track WR in the main style, on the map they're playing */
+  MAP = 1 << 0,
+  /** A lobby member's WR, or PB on the main track in the main style */
+  LOBBY = 1 << 1,
+  /** Any completion by the player they're spectating */
+  SPECTATING = 1 << 2
+}
