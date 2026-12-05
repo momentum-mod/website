@@ -37,3 +37,23 @@ export const GamemodeDefaultUIStyle: ReadonlyMap<Gamemode, Style> = new Map([
   [G.DEFRAG_VQ3, S.NORMAL],
   [G.DEFRAG_VTG, S.NORMAL]
 ]) satisfies CompleteMap<Gamemode>;
+
+/**
+ * The style whose main track leaderboard is a map's headline one. Pro for climb
+ * modes, even those whose UI defaults to Teleport.
+ */
+export const GamemodeMainStyle: ReadonlyMap<Gamemode, Style> = new Map([
+  [G.SURF, S.NORMAL],
+  [G.BHOP, S.NORMAL],
+  [G.BHOP_HL1, S.NORMAL],
+  [G.CLIMB_MOM, S.PRO],
+  [G.CLIMB_KZT, S.PRO],
+  [G.CLIMB_16, S.PRO],
+  [G.RJ, S.NORMAL],
+  [G.SJ, S.NORMAL],
+  [G.AHOP, S.NORMAL],
+  [G.CONC, S.NORMAL],
+  [G.DEFRAG_CPM, S.NORMAL],
+  [G.DEFRAG_VQ3, S.NORMAL],
+  [G.DEFRAG_VTG, S.NORMAL]
+]) satisfies CompleteMap<Gamemode>;
