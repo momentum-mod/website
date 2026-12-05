@@ -147,6 +147,14 @@ const weights = {
 const randRange = ({ min, max }: { min: number; max: number }) =>
   Random.int(max, min);
 
+// Ranks break time ties by createdAt, so runs on one leaderboard need distinct
+// dates
+const distinctPastDates = (count: number): Date[] => {
+  const dates = new Set<number>();
+  while (dates.size < count) dates.add(Random.pastDateInYears().getTime());
+  return [...dates].map((ms) => new Date(ms));
+};
+
 const xpSystems = new XpSystems();
 const randomLevelAndXp = () => {
   const level = Random.int(1, COS_XP_PARAMS.levels.maxLevels - 1);
@@ -231,9 +239,20 @@ prismaWrapper(async (prisma: PrismaClient) => {
     forcePathStyle: true
   });
 
+  const valkeyPort =
+    process.env['VALKEY_PORT'] === '' ? 6379 : +process.env['VALKEY_PORT'];
+  const valkeyHost = process.env['VALKEY_HOST'] || 'localhost';
+  const valkeyDB = +(process.env['VALKEY_DB'] || 0);
+  const valkey =
+    valkeyPort === 0
+      ? new Valkey({ path: valkeyHost, db: valkeyDB })
+      : new Valkey({ port: valkeyPort, host: valkeyHost, db: valkeyDB });
+
   if (args.has('--reset')) {
     console.log('Resetting DB');
     await nuke(prisma);
+    // Valkey state refers to the rows just deleted
+    await valkey.flushdb();
   }
 
   //#endregion
@@ -895,10 +914,12 @@ prismaWrapper(async (prisma: PrismaClient) => {
         const usedUserIDs = [];
 
         let time = Random.float(5, 30);
+        const runDates = distinctPastDates(numPastRuns);
 
         await Promise.all(
           arrayFrom(numPastRuns, (i) => {
             time += Random.float(0, 5);
+            const createdAt = runDates[i];
 
             const createLbRun = i < numRuns;
             let userID: number;
@@ -918,12 +939,14 @@ prismaWrapper(async (prisma: PrismaClient) => {
                 trackNum,
                 style,
                 time,
+                createdAt,
                 leaderboardRun: createLbRun
                   ? {
                       create: {
                         mmap: { connect: { id: mapID } },
                         user: { connect: { id: userID } },
                         time,
+                        createdAt,
                         // Just any SHA1 hash is fine so long as unique, so game
                         // can use for unique compator on these
                         replayHash: createHash('sha1')
@@ -1302,15 +1325,31 @@ prismaWrapper(async (prisma: PrismaClient) => {
 
   // Point the backend at the v1 map lists we just generated. Keys copied from
   // map-list.service.ts, if changing there, change here as well.
-  const valkeyPort =
-    process.env['VALKEY_PORT'] === '' ? 6379 : +process.env['VALKEY_PORT'];
-  const valkeyHost = process.env['VALKEY_HOST'] || 'localhost';
-  const valkey =
-    valkeyPort === 0
-      ? new Valkey({ path: valkeyHost })
-      : new Valkey({ port: valkeyPort, host: valkeyHost });
   await valkey.mset({ 'maplistver:approved': 1, 'maplistver:submission': 1 });
-  await valkey.quit();
+
+  // Queue every ranked leaderboard for the backend's rank points job. Key and
+  // format copied from rank-points.keys.ts, if changing there, change here.
+  const rankedLeaderboards = await prisma.leaderboard.findMany({
+    where: {
+      type: LeaderboardType.RANKED,
+      mmap: { status: MapStatus.APPROVED }
+    },
+    select: {
+      mapID: true,
+      gamemode: true,
+      trackType: true,
+      trackNum: true,
+      style: true
+    }
+  });
+  if (rankedLeaderboards.length > 0)
+    await valkey.sadd(
+      'rankpoints:queue',
+      ...rankedLeaderboards.map(
+        (lb) =>
+          `${lb.mapID}:${lb.gamemode}:${lb.trackType}:${lb.trackNum}:${lb.style}`
+      )
+    );
 
   //#region Notifications
 
@@ -1421,6 +1460,8 @@ prismaWrapper(async (prisma: PrismaClient) => {
   //#endregion
 
   //#endregion
+
+  await valkey.quit();
 
   console.log('Done!');
 });
