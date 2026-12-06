@@ -10,7 +10,12 @@ export enum Style {
   S_ONLY = 6,
   BACKWARDS = 7,
   PRO = 8,
-  TELEPORT = 9
+  TELEPORT = 9,
+  LOW_GRAVITY = 10,
+  BUFFERED_JUMP = 11,
+  SCROLL = 12,
+  _400VELBUFFERED = 13,
+  _400VELSCROLL = 14
 }
 
 const StyleNames: ReadonlyMap<Style, string> = new Map([
@@ -23,7 +28,12 @@ const StyleNames: ReadonlyMap<Style, string> = new Map([
   [Style.S_ONLY, 'S-Only'],
   [Style.BACKWARDS, 'Backwards'],
   [Style.PRO, 'Pro'],
-  [Style.TELEPORT, 'Teleport']
+  [Style.TELEPORT, 'Teleport'],
+  [Style.LOW_GRAVITY, 'Low Gravity'],
+  [Style.BUFFERED_JUMP, 'Buffered Jump'],
+  [Style.SCROLL, 'Scroll'],
+  [Style._400VELBUFFERED, '400 Vel (Buffered)'],
+  [Style._400VELSCROLL, '400 Vel (Scroll)']
 ]) satisfies CompleteMap<Style>;
 
 /** Get the English name of a style */
@@ -41,5 +51,10 @@ export const CompatibleStyles: ReadonlyMap<Style, Style[]> = new Map([
   [Style.S_ONLY, [Style.NORMAL]],
   [Style.BACKWARDS, [Style.NORMAL]],
   [Style.PRO, [Style.TELEPORT]],
-  [Style.TELEPORT, []]
+  [Style.TELEPORT, []],
+  [Style.LOW_GRAVITY, []],
+  [Style.BUFFERED_JUMP, []],
+  [Style.SCROLL, []],
+  [Style._400VELBUFFERED, []],
+  [Style._400VELSCROLL, []]
 ]) satisfies CompleteMap<Style>;
