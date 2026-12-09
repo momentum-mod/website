@@ -7,7 +7,7 @@ const G = Gamemode;
 
 // prettier-ignore
 export const GamemodeStyles: ReadonlyMap<Gamemode, ReadonlySet<Style>> = new Map([
-  [G.SURF,        new Set([S.NORMAL, S.SURF_HALF_SIDEWAYS, S.SIDEWAYS, S.BACKWARDS])],
+  [G.SURF,        new Set([S.NORMAL, S.SURF_HALF_SIDEWAYS, S.SIDEWAYS])],
   [G.BHOP,        new Set([S.NORMAL, S.BHOP_HALF_SIDEWAYS, S.SIDEWAYS, S.W_ONLY, S.AD_ONLY, S.LOW_GRAVITY])],
   [G.BHOP_HL1,    new Set([S.NORMAL])],
   [G.CLIMB_MOM,   new Set([S.PRO, S.TELEPORT])],
