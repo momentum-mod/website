@@ -3,6 +3,7 @@ import { Logger } from '@nestjs/common';
 import * as Sentry from '@sentry/node';
 import {
   Ban,
+  GamemodeStyles,
   MapZones,
   RunValidationError,
   RunValidationErrorType as ErrorType,
@@ -321,6 +322,13 @@ export class RunProcessor {
 
     if (header.gamemode !== session.gamemode) {
       this.reject(ErrorType.BAD_META, 'header.gamemode != session.gamemode');
+    }
+
+    if (!GamemodeStyles.get(header.gamemode)?.has(header.style)) {
+      this.reject(
+        ErrorType.UNSUPPORTED_MODE,
+        'header.style is not a style of header.gamemode'
+      );
     }
 
     if (header.tickInterval !== TickIntervals.get(session.gamemode)) {
