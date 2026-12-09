@@ -10,7 +10,8 @@ import {
   Segment,
   RunSplits,
   MapZones,
-  Ban
+  Ban,
+  Style
 } from '@momentum/constants';
 import * as ReplayFile from '@momentum/formats/replay';
 import { User } from '@momentum/db';
@@ -836,6 +837,28 @@ describe('RunProcessor', () => {
       mock.timers.tick(runTimeMS);
 
       expectFail(ErrorType.BAD_META);
+    });
+
+    it('should throw for a style the gamemode does not have', () => {
+      processor = createProcessor({
+        session: { timestamps },
+        header: { style: Style.BACKWARDS }
+      });
+
+      mock.timers.tick(runTimeMS);
+
+      expectFail(ErrorType.UNSUPPORTED_MODE);
+    });
+
+    it('should not throw for a style the gamemode has', () => {
+      processor = createProcessor({
+        session: { timestamps },
+        header: { style: Style.LOW_GRAVITY }
+      });
+
+      mock.timers.tick(runTimeMS);
+
+      expectPass();
     });
 
     it('should throw for mismatching tick interval', () => {
