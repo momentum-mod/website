@@ -1,6 +1,6 @@
 import * as assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { formatDurationDigital as format } from './format-duration-digital';
+import { formatDurationDigital as format } from '@momentum/constants';
 
 // Same cases as the game's unittest_momentum (time_format_test.cpp), which
 // tests MomUtil::FormatTime. Keep the two in line.

@@ -1,5 +1,5 @@
 import { Pipe, PipeTransform } from '@angular/core';
-import { formatDurationDigital } from '@momentum/util-fn';
+import { formatDurationDigital } from '@momentum/constants';
 
 /**
  * Formats a run time in seconds the same way the game does, e.g. `5.123`,
