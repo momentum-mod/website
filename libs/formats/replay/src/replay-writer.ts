@@ -18,13 +18,13 @@ export function writeHeader(header: ReplayHeader, buffer: Buffer): void {
     buffer.write(header.mapHash, 80, 121, 'utf8');
     buffer.writeUInt8(header.gamemode, 121);
     buffer.writeUInt8(header.compression, 122);
-    buffer.writeFloatLE(header.tickInterval, 123);
-    buffer.writeBigUInt64LE(header.playerSteamID, 127);
-    buffer.write(header.playerName, 135, 167, 'utf8');
-    buffer.writeUInt8(header.trackType, 167);
-    buffer.writeUInt8(header.trackNum, 168);
-    buffer.writeDoubleLE(header.runTime, 169);
-    buffer.writeUInt8(header.style, 194);
+    buffer.writeDoubleLE(header.tickInterval, 123);
+    buffer.writeBigUInt64LE(header.playerSteamID, 131);
+    buffer.write(header.playerName, 139, 171, 'utf8');
+    buffer.writeUInt8(header.trackType, 171);
+    buffer.writeUInt8(header.trackNum, 172);
+    buffer.writeDoubleLE(header.runTime, 173);
+    buffer.writeUInt8(header.style, 198);
   } catch (error) {
     throw new ReplayWriteError(error.code, error.message);
   }

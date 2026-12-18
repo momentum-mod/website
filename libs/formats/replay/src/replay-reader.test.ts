@@ -10,8 +10,8 @@ describe('Replay Reader', () => {
   let buffer: Buffer;
 
   before(() => {
-    // replay.mtv is a I did on bhop_eazy on a build from red feat/mom-0.10
-    // on 30/03/2025
+    // replay.mtv is a format v3 replay of a bhop_eazy main track run with 3
+    // checkpoints, recorded on 03/12/2026 with exact (double) run timing
     const filePath = join(__dirname, '../test/replay.mtv');
     buffer = readFileSync(filePath);
   });
@@ -21,18 +21,18 @@ describe('Replay Reader', () => {
       const expectedHeader: Partial<ReplayHeader> = {
         magic: REPLAY_MAGIC,
         formatVersion: REPLAY_VERSION,
-        timestamp: 1743356618301,
+        timestamp: 1796300459282,
         mapName: 'bhop_eazy',
-        mapHash: '07320480E9245C2363D806BC4D1661F8034709B5',
+        mapHash: '4DDEEA8CC0FA153026CACDCA55D3B857EF3FBAA7',
         gamemode: Gamemode.BHOP,
         compression: 1, // lzma
-        playerSteamID: 76561198039308694n,
-        playerName: 'fingerprince',
-        tickInterval: Math.fround(0.01),
+        playerSteamID: 76561198043926265n,
+        playerName: 'Natanxp2',
+        tickInterval: 0.01,
         trackType: TrackType.MAIN,
         trackNum: 1,
-        style: Style.BHOP_HALF_SIDEWAYS,
-        runTime: 33.62499924842268
+        style: Style.NORMAL,
+        runTime: 40.015
       };
 
       const header = readHeader(buffer);
@@ -45,13 +45,20 @@ describe('Replay Reader', () => {
     });
   });
 
-  it("shouldn't throw when parsing run splits", () => {
+  it('should parse run splits with exact times', () => {
     const splits = readRunSplits(buffer);
-    assert.equal(
-      splits.segments.every(({ subsegments }) =>
-        subsegments.every(({ minorNum }) => minorNum === 1)
-      ),
-      true
+    const subsegments = splits.segments.flatMap(({ subsegments }) =>
+      subsegments.map(({ minorNum, timeReached }) => ({
+        minorNum,
+        timeReached
+      }))
     );
+
+    assert.deepEqual(subsegments, [
+      { minorNum: 1, timeReached: 0 },
+      { minorNum: 2, timeReached: 9.675 },
+      { minorNum: 3, timeReached: 16.435 },
+      { minorNum: 4, timeReached: 28.915 }
+    ]);
   });
 });
