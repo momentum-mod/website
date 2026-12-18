@@ -18,6 +18,9 @@
     },
     {
       "path": "./tsconfig.prisma-types.json"
+    },
+    {
+      "path": "./tsconfig.spec.json"
     }
   ]
 }

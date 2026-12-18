@@ -15,6 +15,17 @@
         "assets": ["libs/constants/*.md"]
       }
     },
+    "test": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": ["default", "^production", "{workspaceRoot}/tsconfig.json"],
+      "options": {
+        "command": "node --test --test-reporter=spec -r ts-node/register -r tsconfig-paths/register \"libs/constants/src/**/*.test.ts\"",
+        "env": {
+          "TS_NODE_PROJECT": "libs/constants/tsconfig.spec.json"
+        }
+      }
+    },
     "lint": {
       "inputs": [
         "default",

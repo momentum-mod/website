@@ -10,9 +10,9 @@
  * nanosecond first, which absorbs that error, and everything after is integer
  * math.
  *
- * Same output as the game's `MomUtil::FormatTime` and panorama's
- * `formatDurationDigital`. They're separate copies on purpose, kept in line by
- * testing the same cases.
+ * Panorama copies this file along with the rest of the constants, so it must
+ * stay self-contained (no imports). The game's `MomUtil::FormatTime` is a
+ * separate C++ copy, kept in line by testing the same cases.
  *
  * @example
  * formatDurationDigital(5.1239, 3); // "5.123"
