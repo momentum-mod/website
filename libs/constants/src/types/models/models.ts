@@ -360,11 +360,73 @@ export interface MapReviewSuggestion {
 export interface MapStats {
   reviews: number;
   subscriptions: number;
+  /** Players who have started a run on the map */
   plays: number;
   favorites: number;
   completions: number;
   uniqueCompletions: number;
+  /** Milliseconds of run time */
   timePlayed: number;
+}
+
+/** A player's run time on a map, across every track */
+export interface UserMapStats {
+  userID: number;
+  mapID: number;
+  /** Milliseconds */
+  timePlayed: number;
+  firstPlayed: DateString;
+}
+
+/** A player's attempts and run time on a track, across every style */
+export interface UserTrackStats {
+  userID: number;
+  mapID: number;
+  gamemode: Gamemode;
+  trackType: TrackType;
+  trackNum: number;
+  /** Runs at least MIN_ATTEMPT_DURATION_MS long */
+  attempts: number;
+  /** Milliseconds of run time */
+  timePlayed: number;
+  completions: number;
+  firstCompletionDate: DateString | null;
+  /** Null when the first completion predates stat tracking */
+  firstCompletionAttempts: number | null;
+  /** Milliseconds */
+  firstCompletionTimePlayed: number | null;
+  lastPlayed: DateString;
+}
+
+/** A player's own play stats on a map, across every gamemode */
+export interface UserMapPlayStats {
+  /** Milliseconds of run time */
+  timePlayed: number;
+  /** Null if they've never played it */
+  firstPlayed: DateString | null;
+  tracks: UserTrackStats[];
+}
+
+/** UserTrackStats aggregated across every player on a track */
+export interface TrackStats {
+  gamemode: Gamemode;
+  trackType: TrackType;
+  trackNum: number;
+  /** Players who have played the track: made an attempt or completed it */
+  players: number;
+  uniqueCompletions: number;
+  completions: number;
+  /** Milliseconds */
+  timePlayed: number;
+  /**
+   * Fraction (0-1) of players who have completed the track, i.e.
+   * uniqueCompletions / players. Null if nobody has played it yet.
+   */
+  completionRate: number | null;
+  /** Average attempts it took to complete for the first time */
+  avgFirstCompletionAttempts: number | null;
+  /** Average milliseconds of run time it took to complete for the first time */
+  avgFirstCompletionTime: number | null;
 }
 
 export interface MapSubmission {

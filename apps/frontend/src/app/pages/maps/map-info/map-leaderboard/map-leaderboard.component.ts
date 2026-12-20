@@ -8,6 +8,7 @@ import {
   signal
 } from '@angular/core';
 import {
+  Gamemode,
   GamemodeDefaultUIStyle,
   GamemodeInfo,
   getRankGroupEnds,
@@ -23,10 +24,12 @@ import {
   RANK_GROUP_TOP_RANKS,
   Style,
   styleEnglishName,
-  TrackType
+  TrackStats,
+  TrackType,
+  UserMapPlayStats
 } from '@momentum/constants';
 import { mapHttpError } from '../../../../util/rxjs/map-http-error';
-import { Observable, Subject, switchMap, tap } from 'rxjs';
+import { catchError, Observable, of, Subject, switchMap, tap } from 'rxjs';
 import { MessageService } from '@openng/optimus-ui/api';
 import { SelectModule } from '@openng/optimus-ui/select';
 import { PaginatorModule, PaginatorState } from '@openng/optimus-ui/paginator';
@@ -50,13 +53,22 @@ import { UserComponent } from '../../../../components/user/user.component';
 import { LeaderboardsService } from '../../../../services/data/leaderboards.service';
 import { TooltipDirective } from '../../../../directives/tooltip.directive';
 import { IconComponent } from '../../../../icons';
-import { NgClass, NgStyle } from '@angular/common';
+import {
+  DatePipe,
+  DecimalPipe,
+  NgClass,
+  NgStyle,
+  PercentPipe
+} from '@angular/common';
 import { RangePipe } from '../../../../pipes/range.pipe';
 import { Select } from '@openng/optimus-ui/select';
 import { FormsModule } from '@angular/forms';
 import { TimingPipe } from '../../../../pipes/timing.pipe';
 import { TimeAgoPipe } from '../../../../pipes/time-ago.pipe';
 import { NumberWithCommasPipe } from '../../../../pipes/number-with-commas.pipe';
+import { PlaytimePipe } from '../../../../pipes/playtime.pipe';
+import { ThousandsSuffixPipe } from '../../../../pipes/thousands-suffix.pipe';
+import { PluralPipe } from '../../../../pipes/plural.pipe';
 import { HttpErrorResponse } from '@angular/common/http';
 import { LocalUserService } from '../../../../services/data/local-user.service';
 import { AdminService } from '../../../../services/data/admin.service';
@@ -102,7 +114,13 @@ export interface ActiveTrack {
     FormsModule,
     TimingPipe,
     TimeAgoPipe,
-    NumberWithCommasPipe
+    NumberWithCommasPipe,
+    PlaytimePipe,
+    ThousandsSuffixPipe,
+    PluralPipe,
+    DecimalPipe,
+    PercentPipe,
+    DatePipe
   ]
 })
 export class MapLeaderboardComponent implements OnChanges {
@@ -231,6 +249,44 @@ export class MapLeaderboardComponent implements OnChanges {
 
   protected readonly showHiddenLeaderboards = signal(false);
 
+  /** Play stats for every track on the map, per gamemode. Fetched on demand. */
+  private readonly trackStats = signal(new Map<Gamemode, TrackStats[]>());
+  protected readonly loadTrackStats = new Subject<Gamemode>();
+
+  /** Play stats of the selected track, if anyone has played it. */
+  protected readonly activeTrackStats = computed(() => {
+    const { type, num } = this.activeTrack();
+    return this.trackStats()
+      .get(this.activeMode()?.gamemode)
+      ?.find(
+        ({ trackType, trackNum }) => trackType === type && trackNum === num
+      );
+  });
+
+  // Stage restarts don't end a main run, so main attempts only count full
+  // restarts and say little about a staged map's difficulty
+  protected readonly hideAttempts = computed(
+    () =>
+      this.activeTrack().type === TrackType.MAIN &&
+      this.activeMode()?.stages > 0
+  );
+
+  /** The logged in user's own play stats on the map. */
+  protected readonly myStats = signal<UserMapPlayStats | undefined>(undefined);
+  protected readonly showMyStats = signal(false);
+
+  /** The logged in user's stats on the selected track, if they've played it. */
+  protected readonly myTrackStats = computed(() => {
+    const gamemode = this.activeMode()?.gamemode;
+    const { type, num } = this.activeTrack();
+    return this.myStats()?.tracks.find(
+      (track) =>
+        track.gamemode === gamemode &&
+        track.trackType === type &&
+        track.trackNum === num
+    );
+  });
+
   updateTags() {
     const activeTrack = this.activeTrack();
     const activeMode = this.activeMode();
@@ -249,6 +305,7 @@ export class MapLeaderboardComponent implements OnChanges {
 
     this.updateTags();
     this.reload();
+    this.loadTrackStats.next(mode.gamemode);
   }
 
   selectTrack(type: TrackType, num: number) {
@@ -367,6 +424,27 @@ export class MapLeaderboardComponent implements OnChanges {
           this.loading.set(false);
         }
       });
+
+    // Not worth an error toast, the leaderboard still works without them
+    this.loadTrackStats
+      .pipe(
+        switchMap((gamemode) =>
+          this.trackStats().has(gamemode)
+            ? of(null)
+            : this.leaderboardService
+                .getTrackStats(this.map().id, { gamemode })
+                .pipe(
+                  tap((stats) =>
+                    this.trackStats.update((all) =>
+                      new Map(all).set(gamemode, stats)
+                    )
+                  ),
+                  catchError(() => of(null))
+                )
+        ),
+        takeUntilDestroyed(this.destroyRef)
+      )
+      .subscribe();
   }
 
   ngOnChanges(): void {
@@ -387,7 +465,17 @@ export class MapLeaderboardComponent implements OnChanges {
     this.activeStyle.set(this.groupStyle(activeMode));
     this.activeTags.set(activeMode.tags ?? []);
 
+    this.trackStats.set(new Map());
     this.reload();
+    this.loadTrackStats.next(activeMode.gamemode);
+
+    this.myStats.set(undefined);
+    if (this.localUserService.isLoggedIn) {
+      this.localUserService
+        .getMapPlayStats(mapValue.id)
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({ next: (stats) => this.myStats.set(stats) });
+    }
   }
 
   private groupStyle(group: GroupedMapLeaderboard): Style {

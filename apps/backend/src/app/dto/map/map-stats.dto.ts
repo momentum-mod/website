@@ -16,7 +16,9 @@ export class MapStatsDto implements MapStats {
   @IsInt()
   readonly subscriptions: number;
 
-  @ApiProperty()
+  @ApiProperty({
+    description: 'Number of players who have started a run on the map'
+  })
   @IsInt()
   readonly plays: number;
 
@@ -33,7 +35,7 @@ export class MapStatsDto implements MapStats {
   readonly uniqueCompletions: number;
 
   @ApiProperty({
-    description: 'The total time played on the map',
+    description: 'Total milliseconds players have spent in runs on the map',
     type: String
   })
   @IsInt()

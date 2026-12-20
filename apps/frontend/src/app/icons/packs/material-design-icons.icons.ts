@@ -99,5 +99,9 @@ export {
   mdiCheckDecagram,
   mdiWrenchClock,
   mdiWeb,
-  mdiTelevisionClassicOff
+  mdiTelevisionClassicOff,
+  mdiClockOutline,
+  mdiRestart,
+  mdiFlagCheckered,
+  mdiTimerOutline
 } from '@mdi/js';

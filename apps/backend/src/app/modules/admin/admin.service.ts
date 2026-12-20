@@ -42,6 +42,7 @@ import { AdminAnnouncementDto } from '../../dto/user/announcement.dto';
 import { NotificationsService } from '../notifications/notifications.service';
 import { FileStoreService } from '../filestore/file-store.service';
 import { BansService } from '../reports/bans.service';
+import { TrackStatsService } from '../stats/track-stats.service';
 
 @Injectable()
 export class AdminService {
@@ -53,7 +54,8 @@ export class AdminService {
     private readonly userCache: UserCacheService,
     private readonly notificationsService: NotificationsService,
     private readonly fileStore: FileStoreService,
-    private readonly bans: BansService
+    private readonly bans: BansService,
+    private readonly trackStats: TrackStatsService
   ) {}
 
   async createPlaceholderUser(
@@ -337,7 +339,16 @@ export class AdminService {
       throw new NotFoundException('Run not found');
     }
 
-    await this.db.leaderboardRun.delete({ where });
+    await this.db.$transaction(async (tx) => {
+      await tx.leaderboardRun.delete({ where });
+      await this.trackStats.clearCompletions(tx, {
+        userID: run.userID,
+        mapID: run.mapID,
+        gamemode: run.gamemode,
+        trackType: run.trackType,
+        trackNum: run.trackNum
+      });
+    });
 
     await Promise.all([
       this.rankingService.queueLeaderboardUpdates([run]),
@@ -366,8 +377,9 @@ export class AdminService {
       throw new NotFoundException('No runs found for user');
     }
 
-    await this.db.leaderboardRun.deleteMany({
-      where: { userID }
+    await this.db.$transaction(async (tx) => {
+      await tx.leaderboardRun.deleteMany({ where: { userID } });
+      await this.trackStats.clearCompletions(tx, { userID });
     });
 
     // Every leaderboard the user was on needs its points recomputed.

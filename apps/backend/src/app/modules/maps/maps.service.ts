@@ -19,6 +19,7 @@ import {
 } from '@momentum/db';
 import {
   ActivityType,
+  Gamemode,
   AdminActivityType,
   Ban,
   bspPath,
@@ -83,6 +84,8 @@ import {
   CreateMapVersionDto,
   DtoFactory,
   MapDto,
+  TrackStatsDto,
+  UserMapPlayStatsDto,
   MapInfoDto,
   MapsGetAllAdminQueryDto,
   MapsGetAllQueryDto,
@@ -103,6 +106,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { MapDiscordNotifications } from './map-discord-notifications.service';
 import { MapSortTypeOrder } from './query-utils/map-sort-type-orderby';
 import { NotificationsService } from '../notifications/notifications.service';
+import { TrackStatsService } from '../stats/track-stats.service';
 import { LeaderboardRunsDbService } from '../runs/leaderboard-runs-db.service';
 import { RankingService } from '../ranking/ranking.service';
 
@@ -123,7 +127,8 @@ export class MapsService {
     private readonly discordNotificationService: MapDiscordNotifications,
     private readonly notificationService: NotificationsService,
     private readonly leaderboardRunsDbService: LeaderboardRunsDbService,
-    private readonly rankingService: RankingService
+    private readonly rankingService: RankingService,
+    private readonly trackStats: TrackStatsService
   ) {}
 
   //#region Gets
@@ -948,6 +953,7 @@ export class MapsService {
         }
 
         await tx.leaderboardRun.deleteMany({ where: { mapID: map.id } });
+        await this.trackStats.clearCompletions(tx, { mapID: map.id });
       }
 
       return newVersion;
@@ -1219,6 +1225,10 @@ export class MapsService {
       await tx.leaderboard.deleteMany({
         where: { mapID, gamemode, trackType, trackNum }
       });
+    }
+
+    if (toDelete.length > 0) {
+      await this.trackStats.deleteRemovedTracks(tx, mapID);
     }
   }
 
@@ -1859,6 +1869,9 @@ export class MapsService {
           style: lb.style
         }))
       });
+
+      await this.trackStats.deleteRemovedTracks(tx, map.id);
+      await this.trackStats.clearCompletions(tx, { mapID: map.id });
     }
 
     // If the map has previously been approved, it must have then been disabled,
@@ -2190,6 +2203,37 @@ export class MapsService {
   //#endregion
 
   //#region Utils
+
+  /** The user's own play stats on a map. */
+  async getUserPlayStats(
+    mapID: number,
+    userID: number
+  ): Promise<UserMapPlayStatsDto> {
+    await this.getMapAndCheckReadAccess({
+      mapID,
+      userID,
+      select: { id: true, status: true }
+    });
+    return DtoFactory(
+      UserMapPlayStatsDto,
+      await this.trackStats.getUserMapPlayStats(userID, mapID)
+    );
+  }
+
+  /** Play stats for every track on a map in a gamemode. */
+  async getTrackStats(
+    mapID: number,
+    gamemode: Gamemode,
+    userID?: number
+  ): Promise<TrackStatsDto[]> {
+    await this.getMapAndCheckReadAccess({
+      mapID,
+      userID,
+      select: { id: true, status: true }
+    });
+    const stats = await this.trackStats.getTrackStats(mapID, gamemode);
+    return stats.map((track) => DtoFactory(TrackStatsDto, { ...track }));
+  }
 
   /**
    * Perform various checks based on map status to determine if the user has

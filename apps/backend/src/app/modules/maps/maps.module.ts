@@ -19,6 +19,7 @@ import { DiscordModule } from '../discord/discord.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { ValkeyModule } from '../valkey/valkey.module';
 import { RankingModule } from '../ranking/ranking.module';
+import { StatsModule } from '../stats/stats.module';
 
 @Module({
   imports: [
@@ -33,7 +34,8 @@ import { RankingModule } from '../ranking/ranking.module';
     KillswitchModule,
     DiscordModule,
     NotificationsModule,
-    RankingModule
+    RankingModule,
+    StatsModule
   ],
   controllers: [MapsController],
   providers: [

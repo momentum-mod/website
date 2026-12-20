@@ -68,6 +68,8 @@ import {
   MapInfoDto,
   MapLeaderboardGetQueryDto,
   MapLeaderboardGetRunQueryDto,
+  MapTrackStatsGetQueryDto,
+  TrackStatsDto,
   MapListVersionDto,
   MapReviewDto,
   MapReviewsGetQueryDto,
@@ -667,6 +669,29 @@ export class MapsController {
     @Query() query: MapCompletionsGetQueryDto
   ): Promise<MapCompletionDto[]> {
     return this.runsService.getMapUserCompletions(mapID, query, userID);
+  }
+
+  // Not "trackStats": EasyPrivacy blocks any URL containing "/trackstats?"
+  @Get('/:mapID/playStats')
+  @BypassJwtAuth()
+  @ApiOperation({
+    description:
+      "Get players' play stats for every track on a map in a gamemode, aggregated"
+  })
+  @ApiParam({
+    name: 'mapID',
+    type: Number,
+    description: 'Target Map ID',
+    required: true
+  })
+  @ApiOkResponse({ type: TrackStatsDto, isArray: true })
+  @ApiNotFoundResponse({ description: 'Map not found' })
+  getTrackStats(
+    @Param('mapID', ParseInt32SafePipe) mapID: number,
+    @Query() query: MapTrackStatsGetQueryDto,
+    @LoggedInUser('id') userID?: number
+  ): Promise<TrackStatsDto[]> {
+    return this.mapsService.getTrackStats(mapID, query.gamemode, userID);
   }
 
   @Get('/:mapID/leaderboardStats')

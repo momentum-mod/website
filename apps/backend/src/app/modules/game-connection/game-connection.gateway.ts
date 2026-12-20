@@ -25,6 +25,7 @@ import { AuthenticatedWebSocket } from '../websockets/websocket.adapter';
 import { RunSessionService } from '../session/run/run-session.service';
 import { LobbyService } from '../lobby/lobby.service';
 import { BansService } from '../reports/bans.service';
+import { TrackStatsService } from '../stats/track-stats.service';
 
 /**
  * Game client WebSocket entrypoint (`/game`).
@@ -33,9 +34,9 @@ import { BansService } from '../reports/bans.service';
  * it to the relevant subsystem service, and wraps the result back into a
  * `{ event, data }` response. Business logic lives in the services (run sessions
  * in {@link RunSessionService}, lobby tracking in {@link LobbyService}, chat ban
- * lookups in {@link BansService}), so new
- * subsystems are added as a new service plus a handful of delegating handlers
- * here.
+ * lookups in {@link BansService}, play stats in {@link TrackStatsService}),
+ * so new subsystems are added as a new service plus a handful of delegating
+ * handlers here.
  */
 @UsePipes(new ValidationPipe(VALIDATION_PIPE_CONFIG))
 @UseFilters(WsExceptionFilter)
@@ -44,11 +45,21 @@ export class GameConnectionGateway implements OnGatewayDisconnect {
   constructor(
     private readonly runSession: RunSessionService,
     private readonly lobby: LobbyService,
-    private readonly bans: BansService
+    private readonly bans: BansService,
+    private readonly trackStats: TrackStatsService
   ) {}
 
   handleDisconnect(client: AuthenticatedWebSocket) {
     void this.lobby.handleDisconnect(client);
+    void this.endPlayStats(client);
+  }
+
+  /** Stop run sessions a closing connection left open from counting time. */
+  private async endPlayStats(client: AuthenticatedWebSocket) {
+    await this.runSession.closeSessionsForStats(client.userID, {
+      connectionID: client.connectionID
+    });
+    await this.trackStats.flush(client.userID);
   }
 
   @SubscribeMessage('runsession.create')
@@ -59,7 +70,11 @@ export class GameConnectionGateway implements OnGatewayDisconnect {
     return new WsResponseDto(
       RunSessionResponseDto,
       'runsession.create',
-      await this.runSession.createSession(client.userID, data)
+      await this.runSession.createSession(
+        client.userID,
+        data,
+        client.connectionID
+      )
     );
   }
 

@@ -3,10 +3,12 @@ import {
   Inject,
   Injectable,
   InternalServerErrorException,
-  Logger
+  Logger,
+  OnModuleInit
 } from '@nestjs/common';
 import * as Sentry from '@sentry/nestjs';
 import { Leaderboard, LeaderboardRun, User } from '@momentum/db';
+import { ClientContext, Result } from 'iovalkey';
 import {
   ActivityType,
   CompatibleStyles,
@@ -51,9 +53,17 @@ import {
   RankingService
 } from '../../ranking/ranking.service';
 import { getRankPoints } from '@momentum/xp-systems';
+import { TrackStatsService } from '../../stats/track-stats.service';
+import {
+  closedSessionDelta,
+  MapTimeDelta,
+  MAX_ATTEMPT_DURATION_MS,
+  parseSessionStatsState,
+  runDuration
+} from '../../stats/track-stats.util';
 
 @Injectable()
-export class RunSessionService {
+export class RunSessionService implements OnModuleInit {
   private readonly logger = new Logger(RunSessionService.name);
 
   constructor(
@@ -64,8 +74,20 @@ export class RunSessionService {
     private readonly mapsService: MapsService,
     private readonly leaderboardRunsDbService: LeaderboardRunsDbService,
     private readonly killswitch: KillswitchService,
-    private readonly rankingService: RankingService
+    private readonly rankingService: RankingService,
+    private readonly trackStats: TrackStatsService
   ) {}
+
+  onModuleInit() {
+    this.valkey.defineCommand('closeRunSession', {
+      numberOfKeys: 1,
+      lua: CLOSE_SESSION_SCRIPT
+    });
+    this.valkey.defineCommand('closeRunMapTime', {
+      numberOfKeys: 1,
+      lua: CLOSE_MAP_TIME_SCRIPT
+    });
+  }
 
   //#region Run Session (game WebSocket)
 
@@ -75,7 +97,8 @@ export class RunSessionService {
    */
   async createSession(
     userID: number,
-    data: CreateRunSessionDto
+    data: CreateRunSessionDto,
+    connectionID = ''
   ): Promise<(RunSession & { id: number }) | { error: string }> {
     // When run submission is disabled, refuse to start new sessions
     if (await this.killswitch.checkKillswitch(KillswitchType.RUN_SUBMISSION)) {
@@ -99,8 +122,15 @@ export class RunSessionService {
       return { error: 'Leaderboard does not exist' };
     }
 
+    // Runs still open on another map were abandoned, so stop them counting time
+    await this.closeSessionsForStats(userID, {
+      exceptMapID: data.mapID,
+      discard: true
+    });
+
     const sessionKey = idKey(userID);
     const sessionIDs = await this.valkey.lrange(sessionKey, 0, -1);
+    const replaced: Record<string, string>[] = [];
     for (const sessionID of sessionIDs) {
       const session = await this.valkey.hgetall(dataKey(sessionID));
       if (
@@ -109,6 +139,14 @@ export class RunSessionService {
         Number(session.trackType) === data.trackType &&
         Number(session.trackNum) === data.trackNum
       ) {
+        const closed = await this.valkey.closeRunSession(
+          dataKey(sessionID),
+          userID,
+          ''
+        );
+        if (typeof closed !== 'number' && closed.length > 0) {
+          replaced.push(toRecord(closed));
+        }
         await Promise.all([
           this.valkey.lrem(sessionKey, 0, sessionID),
           this.valkey.del(dataKey(sessionID)),
@@ -123,12 +161,24 @@ export class RunSessionService {
 
     await Promise.all([
       this.valkey.lpush(sessionKey, id),
-      this.valkey.hset(dataKey(id), { userID, createdAt, ...leaderboardData }),
+      this.valkey.hset(dataKey(id), {
+        userID,
+        createdAt,
+        ...leaderboardData,
+        conn: connectionID,
+        mt: 1
+      }),
       this.valkey.lpush(
         timestampKey(id),
         serializeTimestamp(1, 1, 0, createdAt)
-      )
+      ),
+      this.openMapTime(userID, data.mapID, createdAt)
     ]);
+
+    // Starting again on the same track ends the previous attempt
+    for (const session of replaced) {
+      await this.accountClosedSession(userID, session, createdAt, false);
+    }
 
     this.logger.log(
       `createSession: created session (sessionID=${id}, userID=${userID}, mapID=${data.mapID})`
@@ -181,16 +231,26 @@ export class RunSessionService {
     userID: number,
     data: RunSessionIdDto
   ): Promise<null | { error: string }> {
-    const storedUserID = await this.valkey.hget(
+    const closed = await this.valkey.closeRunSession(
       dataKey(data.sessionID),
-      'userID'
+      userID,
+      ''
     );
 
-    if (!storedUserID || Number(storedUserID) !== userID) {
+    if (typeof closed === 'number') {
       this.logger.warn(
         `invalidateSession: invalid session (sessionID=${data.sessionID}, userID=${userID})`
       );
       return { error: 'Invalid session' };
+    }
+
+    if (closed.length > 0) {
+      await this.accountClosedSession(
+        userID,
+        toRecord(closed),
+        Date.now(),
+        false
+      );
     }
 
     await Promise.all([
@@ -213,24 +273,34 @@ export class RunSessionService {
     userID: number,
     data: RunSessionIdDto
   ): Promise<null | { error: string }> {
-    const storedUserID = await this.valkey.hget(
+    const closed = await this.valkey.closeRunSession(
       dataKey(data.sessionID),
-      'userID'
+      userID,
+      ''
     );
 
     // This event and the replay upload (HTTP POST /session/run/:id/end) race and
     // can arrive in either order. If the session is already gone the upload won
     // the race and consumed it - that's the expected terminal state, so ack
     // without warning rather than treating it as an invalid session.
-    if (!storedUserID) {
+    if (closed === CloseResult.MISSING) {
       return null;
     }
 
-    if (Number(storedUserID) !== userID) {
+    if (closed === CloseResult.NOT_OWNED) {
       this.logger.warn(
         `endSession: invalid session (sessionID=${data.sessionID}, userID=${userID})`
       );
       return { error: 'Invalid session' };
+    }
+
+    if (closed.length > 0) {
+      await this.accountClosedSession(
+        userID,
+        toRecord(closed),
+        Date.now(),
+        true
+      );
     }
 
     // Don't delete the session data/timestamps here: the replay upload still
@@ -253,6 +323,105 @@ export class RunSessionService {
       `endSession: session ended, awaiting replay upload (sessionID=${data.sessionID}, userID=${userID})`
     );
     return null;
+  }
+
+  /**
+   * Count the stats of the user's open sessions that match, as if they'd been
+   * abandoned now.
+   *
+   * @param connectionID Only sessions created by this connection
+   * @param exceptMapID Only sessions on other maps
+   * @param discard Delete the sessions too, rather than keeping them for an
+   *                upload in flight or a reconnecting client
+   */
+  async closeSessionsForStats(
+    userID: number,
+    {
+      connectionID = '',
+      exceptMapID,
+      discard = false
+    }: { connectionID?: string; exceptMapID?: number; discard?: boolean } = {}
+  ): Promise<void> {
+    try {
+      const ids = await this.valkey.lrange(idKey(userID), 0, -1);
+      if (ids.length === 0) return;
+
+      const pipeline = this.valkey.pipeline();
+      for (const id of ids) pipeline.hget(dataKey(id), 'mapID');
+      const mapIDs = await pipeline.exec();
+
+      const now = Date.now();
+      for (const [i, id] of ids.entries()) {
+        if (exceptMapID != null && Number(mapIDs[i][1]) === exceptMapID)
+          continue;
+        const closed = await this.valkey.closeRunSession(
+          dataKey(id),
+          userID,
+          connectionID
+        );
+        if (typeof closed !== 'number' && closed.length > 0) {
+          await this.accountClosedSession(userID, toRecord(closed), now, false);
+        }
+        if (discard && closed !== CloseResult.NOT_OWNED) {
+          await Promise.all([
+            this.valkey.lrem(idKey(userID), 0, id),
+            this.valkey.del(dataKey(id), timestampKey(id))
+          ]);
+        }
+      }
+    } catch (error) {
+      this.logger.error(
+        `closeSessionsForStats: failed (userID=${userID})`,
+        error
+      );
+    }
+  }
+
+  /** Buffer the stats for a session that just stopped, given its stored data. */
+  private async accountClosedSession(
+    userID: number,
+    stored: Record<string, string>,
+    closedAt: number,
+    finished: boolean
+  ): Promise<void> {
+    const mapTime = stored.mt
+      ? await this.closeMapTime(userID, closedAt)
+      : undefined;
+    await this.trackStats.buffer(
+      userID,
+      [closedSessionDelta(parseSessionStatsState(stored), closedAt, finished)],
+      mapTime
+    );
+  }
+
+  /** Count a new session towards the user's time on its map. */
+  private async openMapTime(userID: number, mapID: number, createdAt: number) {
+    const key = mapTimeKey(userID);
+    const [[, open], [, map]] = (await this.valkey
+      .multi()
+      .hincrby(key, 'n', 1)
+      .hget(key, 'map')
+      .exec()) as [[Error | null, number], [Error | null, string | null]];
+    // Also resets a count left over from another map's lost sessions
+    if (open === 1 || map !== String(mapID)) {
+      await this.valkey.hset(key, { n: 1, since: createdAt, map: mapID });
+    }
+    await this.valkey.pexpire(key, MAX_ATTEMPT_DURATION_MS);
+  }
+
+  /**
+   * Stop a session counting towards the user's time on its map. Returns the
+   * map time to add once none of their sessions are left open, so overlapping
+   * sessions count once.
+   */
+  private async closeMapTime(
+    userID: number,
+    closedAt: number
+  ): Promise<MapTimeDelta | undefined> {
+    const opened = await this.valkey.closeRunMapTime(mapTimeKey(userID));
+    if (!opened) return undefined;
+    const [mapID, since] = opened;
+    return { mapID: Number(mapID), time: runDuration(Number(since), closedAt) };
   }
 
   //#endregion
@@ -312,6 +481,11 @@ export class RunSessionService {
       throw new BadRequestException('Invalid session');
     }
 
+    // The upload can beat runsession.end. Counted even if the run is invalid.
+    if (!storedSession.counted) {
+      await this.accountClosedSession(userID, storedSession, Date.now(), true);
+    }
+
     const session: RunSession = {
       mapID: Number(storedSession.mapID),
       userID,
@@ -347,6 +521,20 @@ export class RunSessionService {
         this.saveSubmittedRun(processedRun, replay, style)
       )
     );
+
+    // Once per submission, whatever styles it was saved to
+    await this.trackStats.buffer(userID, [
+      {
+        mapID: processedRun.mapID,
+        gamemode: processedRun.gamemode,
+        trackType: processedRun.trackType,
+        trackNum: processedRun.trackNum,
+        attempts: 0,
+        time: 0,
+        completed: true
+      }
+    ]);
+    await this.trackStats.flush(userID);
 
     return results;
   }
@@ -567,16 +755,6 @@ export class RunSessionService {
       }
     });
 
-    if (submittedRun.trackType === TrackType.MAIN) {
-      await tx.mapStats.update({
-        where: { mapID: submittedRun.mapID },
-        data: {
-          completions: { increment: 1 },
-          uniqueCompletions: !existingRun ? { increment: 1 } : undefined
-        }
-      });
-    }
-
     const [existingWorldRecord] =
       await this.leaderboardRunsDbService.getRankedRuns({
         transaction: tx,
@@ -720,6 +898,11 @@ function idKey(userID: number): string {
   return `runsess:id:${userID}`;
 }
 
+/** Open session count (`n`) and when the first opened (`since`) on a map */
+function mapTimeKey(userID: number): string {
+  return `runsess:map:${userID}`;
+}
+
 function dataKey(sessionID: string | number): string {
   return `runsess:dat:${sessionID}`;
 }
@@ -748,3 +931,72 @@ function deserializeTimestamp(str: string): RunSessionTimestamp {
 }
 
 //#endregion
+
+/** An HGETALL-style flat field/value list as an object */
+function toRecord(fields: string[]): Record<string, string> {
+  const record: Record<string, string> = {};
+  for (let i = 0; i < fields.length; i += 2) {
+    record[fields[i]] = fields[i + 1];
+  }
+  return record;
+}
+
+enum CloseResult {
+  MISSING = 0,
+  NOT_OWNED = -1
+}
+
+/**
+ * KEYS: data key
+ * ARGV: userID, connectionID (or '' for any)
+ *
+ * Marks the session's stats as counted, returning its data (as HGETALL's flat
+ * field/value list) if this call is the one that did, or an empty list if
+ * something else already had. Returns {@link CloseResult.MISSING} if there's
+ * no such session, or {@link CloseResult.NOT_OWNED} if it isn't the user's or
+ * wasn't created by the given connection.
+ *
+ * Every way a session stops must go through this or the upload's claim in
+ * completeSession, so its stats are counted exactly once.
+ */
+const CLOSE_SESSION_SCRIPT = `
+local owner = redis.call('HGET', KEYS[1], 'userID')
+if not owner then return 0 end
+if owner ~= ARGV[1] then return -1 end
+if ARGV[2] ~= '' and redis.call('HGET', KEYS[1], 'conn') ~= ARGV[2] then
+  return -1
+end
+if redis.call('HSETNX', KEYS[1], 'counted', 1) == 0 then return {} end
+return redis.call('HGETALL', KEYS[1])
+`;
+
+/**
+ * KEYS: user's map time key
+ *
+ * Counts one of the user's sessions as closed. Returns the map ID and when the
+ * first of their open sessions opened once none are left, otherwise nil.
+ */
+const CLOSE_MAP_TIME_SCRIPT = `
+local n = redis.call('HINCRBY', KEYS[1], 'n', -1)
+if n > 0 then return nil end
+local open = redis.call('HMGET', KEYS[1], 'map', 'since')
+redis.call('DEL', KEYS[1])
+if not open[1] or not open[2] then return nil end
+return open
+`;
+
+declare module 'iovalkey' {
+  interface RedisCommander<Context extends ClientContext> {
+    /** {@link CLOSE_SESSION_SCRIPT}, registered in {@link RunSessionService.onModuleInit}. */
+    closeRunSession(
+      dataKey: string,
+      userID: number,
+      connectionID: string
+    ): Result<CloseResult | string[], Context>;
+
+    /** {@link CLOSE_MAP_TIME_SCRIPT}, registered in {@link RunSessionService.onModuleInit}. */
+    closeRunMapTime(
+      mapTimeKey: string
+    ): Result<[string, string] | null, Context>;
+  }
+}

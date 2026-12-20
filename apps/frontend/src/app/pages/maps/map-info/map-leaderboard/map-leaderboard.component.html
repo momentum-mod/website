@@ -176,6 +176,99 @@
     </div>
   </div>
 
+  <div
+    class="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-sm bg-black/10 px-3.5 py-2 [border-bottom:1px_solid_rgb(0_0_0/0.1)] [border-inline:1px_solid_rgb(255_255_255/0.05)] [border-top:1px_solid_rgb(255_255_255/0.1)]"
+  >
+    @if (showMyStats() && myStats()) {
+      @if (myTrackStats(); as mine) {
+        <!-- Stats backfilled from runs before play tracking have no attempts or time -->
+        @if (mine.attempts > 0 && !hideAttempts()) {
+          <div class="flex items-center gap-1" mTooltip="Your attempts on this track">
+            <m-icon class="mb-0.5 text-24 drop-shadow-md" icon="restart" />
+            <p class="font-display text-24 drop-shadow-md">{{ mine.attempts | thousandsSuffix: 1 }}</p>
+          </div>
+        }
+        @if (mine.firstCompletionDate) {
+          <div class="flex items-center gap-1" mTooltip="Your first completion of this track, on {{ mine.firstCompletionDate | date }}">
+            <m-icon class="text-24 drop-shadow-md" icon="run-fast" />
+            <p class="font-display text-24 drop-shadow-md">
+              @if (mine.firstCompletionAttempts === null) {
+                {{ mine.firstCompletionDate | date }}
+              } @else if (hideAttempts()) {
+                {{ mine.firstCompletionTimePlayed | playtime }}
+              } @else {
+                {{ mine.firstCompletionAttempts | plural: 'attempt' }}, {{ mine.firstCompletionTimePlayed | playtime }}
+              }
+            </p>
+          </div>
+        } @else {
+          <p class="font-display text-20 opacity-70 text-shadow">Not completed yet</p>
+        }
+        @if (mine.timePlayed > 0) {
+          <div class="flex items-center gap-1" mTooltip="Your time in runs on this track">
+            <m-icon class="mb-0.5 text-24 drop-shadow-md" icon="clock-outline" />
+            <p class="font-display text-24 drop-shadow-md">{{ mine.timePlayed | playtime }}</p>
+          </div>
+        }
+        <div class="flex items-center gap-1" mTooltip="You last played this track on {{ mine.lastPlayed | date }}">
+          <m-icon class="mb-0.5 text-24 drop-shadow-md" icon="calendar" />
+          <p class="font-display text-24 drop-shadow-md">{{ mine.lastPlayed | timeAgo }}</p>
+        </div>
+      } @else {
+        <p class="font-display text-20 opacity-70 text-shadow">No stats on this track yet</p>
+      }
+    } @else if (activeTrackStats(); as stats) {
+      <div class="flex items-center gap-1" mTooltip="Players who have completed this track, out of all who have played it">
+        <m-icon class="text-24 drop-shadow-md" icon="run-fast" />
+        <p class="font-display text-24 drop-shadow-md">
+          {{ stats.uniqueCompletions | thousandsSuffix: 1 }} / {{ stats.players | thousandsSuffix: 1 }}
+          @if (stats.completionRate !== null) {
+            <span class="ml-2.5 text-20 text-white/60">{{ stats.completionRate | percent: '1.0-1' }}</span>
+          }
+        </p>
+      </div>
+      <div class="flex items-center gap-1" mTooltip="{{ stats.completions | plural: 'Total Completion' }}">
+        <m-icon class="mb-0.5 text-24 drop-shadow-md" icon="flag-checkered" />
+        <p class="font-display text-24 drop-shadow-md">{{ stats.completions | thousandsSuffix: 1 }}</p>
+      </div>
+      @if (!hideAttempts()) {
+        <div class="flex items-center gap-1" mTooltip="Average attempts it took players to complete this track for the first time">
+          <m-icon class="mb-0.5 text-24 drop-shadow-md" icon="restart" />
+          <p class="font-display text-24 drop-shadow-md">{{ (stats.avgFirstCompletionAttempts | number: '1.0-1') ?? '-' }}</p>
+        </div>
+      }
+      <div class="flex items-center gap-1" mTooltip="Average time it took players to complete this track for the first time">
+        <m-icon class="mb-0.5 text-24 drop-shadow-md" icon="timer-outline" />
+        <p class="font-display text-24 drop-shadow-md">{{ stats.avgFirstCompletionTime | playtime }}</p>
+      </div>
+      <div class="flex items-center gap-1" mTooltip="Total time players have spent in runs on this track">
+        <m-icon class="mb-0.5 text-24 drop-shadow-md" icon="clock-outline" />
+        <p class="font-display text-24 drop-shadow-md">{{ stats.timePlayed | playtime }}</p>
+      </div>
+    } @else {
+      <p class="font-display text-20 opacity-70 text-shadow">Nobody has played this track yet</p>
+    }
+    @if (myStats()) {
+      <div
+        class="ml-auto inline-flex rounded-sm border border-white/10 bg-linear-to-b from-[rgb(255_255_255/0.3)] to-[rgb(200_200_200/0.3)] bg-origin-border [box-shadow:1px_2px_8px_rgb(0_0_0/0.25)]"
+      >
+        @for (mine of [false, true]; track mine) {
+          <button
+            type="button"
+            class="-my-px -mr-px border border-white/10 bg-black/0 px-2.5 py-1 font-display text-20 leading-none text-white/80 outline-[rgb(255_255_255/0)] transition-colors text-shadow-strong first:-ml-px hover:bg-black/10"
+            [ngClass]="{
+              'rounded-sm bg-black/30! text-white! [box-shadow:inset_0_0_12px_rgb(0_0_0/0.2)]! outline-2 outline-[rgb(255_255_255/0.75)] outline-solid':
+                showMyStats() === mine
+            }"
+            (click)="showMyStats.set(mine)"
+          >
+            {{ mine ? 'You' : 'All' }}
+          </button>
+        }
+      </div>
+    }
+  </div>
+
   @if (map().status === MapStatus.APPROVED && activeTags?.length > 0) {
     <p class="text-lg">
       <span class="flex flex-wrap gap-1.5">

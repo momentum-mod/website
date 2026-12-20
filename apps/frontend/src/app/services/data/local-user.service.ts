@@ -9,6 +9,7 @@ import {
   MapCredit,
   MapCreditsGetQuery,
   MapFavorite,
+  UserMapPlayStats,
   MapNotify,
   MapsGetAllUserSubmissionQuery,
   MapSummary,
@@ -141,6 +142,10 @@ export class LocalUserService {
     return this.http.get<PagedResponse<MapFavorite>>('user/maps/favorites', {
       query
     });
+  }
+
+  public getMapPlayStats(mapID: number): Observable<UserMapPlayStats> {
+    return this.http.get<UserMapPlayStats>(`user/maps/${mapID}/playStats`);
   }
 
   public getMapFavorite(mapID: number): Observable<MapFavorite> {

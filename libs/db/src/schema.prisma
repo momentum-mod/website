@@ -47,6 +47,8 @@ model User {
   reviewsResolved      MapReview[]         @relation("mapreview_resolver")
   reviewComments       MapReviewComment[]
   adminActivities      AdminActivity[]
+  mapStats             UserMapStats[]
+  trackStats           UserTrackStats[]
 
   createdAt DateTime @default(now())
 }
@@ -245,6 +247,8 @@ model MMap {
   reviewStats     MapReviewStats?
   submission      MapSubmission?
   testInvites     MapTestInvite[]
+  userMapStats    UserMapStats[]
+  userTrackStats  UserTrackStats[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -330,10 +334,50 @@ model MapStats {
   favorites         Int    @default(0)
   completions       Int    @default(0)
   uniqueCompletions Int    @default(0)
-  timePlayed        BigInt @default(0) @db.BigInt
+  timePlayed        BigInt @default(0) @db.BigInt /// Milliseconds of run time
 
   mmap  MMap @relation(fields: [mapID], references: [id], onDelete: Cascade)
   mapID Int  @id
+}
+
+/// A player's run time on a map, across every track
+model UserMapStats {
+  timePlayed  BigInt   @default(0) @db.BigInt /// Milliseconds of run time
+  firstPlayed DateTime @default(now())
+
+  user   User @relation(fields: [userID], references: [id], onDelete: Cascade)
+  userID Int
+
+  mmap  MMap @relation(fields: [mapID], references: [id], onDelete: Cascade)
+  mapID Int
+
+  @@id([userID, mapID])
+  @@index([mapID])
+}
+
+/// A player's attempts and run time on a track, across every style
+model UserTrackStats {
+  gamemode  Int @db.SmallInt /// gamemode.enum.ts
+  trackType Int @db.SmallInt /// track-type.enum.ts
+  trackNum  Int @db.SmallInt
+
+  attempts                  Int       @default(0) /// Runs at least MIN_ATTEMPT_DURATION_MS long
+  timePlayed                BigInt    @default(0) @db.BigInt /// Milliseconds of run time
+  completions               Int       @default(0)
+  firstCompletionDate       DateTime?
+  /// Null when the first completion predates stat tracking
+  firstCompletionAttempts   Int?
+  firstCompletionTimePlayed BigInt?   @db.BigInt /// Milliseconds
+  lastPlayed                DateTime  @default(now())
+
+  user   User @relation(fields: [userID], references: [id], onDelete: Cascade)
+  userID Int
+
+  mmap  MMap @relation(fields: [mapID], references: [id], onDelete: Cascade)
+  mapID Int
+
+  @@id([userID, mapID, gamemode, trackType, trackNum])
+  @@index([mapID, gamemode, trackType, trackNum])
 }
 
 model MapTestInvite {
