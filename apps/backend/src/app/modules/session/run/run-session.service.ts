@@ -6,6 +6,7 @@ import {
   Logger
 } from '@nestjs/common';
 import * as Sentry from '@sentry/nestjs';
+import type { Writable } from 'type-fest';
 import { LeaderboardRun, User } from '@momentum/db';
 import {
   ActivityType,
@@ -25,6 +26,7 @@ import {
   CompletedRunDto,
   CreateRunSessionDto,
   DtoFactory,
+  LeaderboardRunDto,
   RunSessionIdDto,
   UpdateRunSessionDto,
   XpGainDto
@@ -47,6 +49,7 @@ import { ValkeyService } from '../../valkey/valkey.service';
 import { RunFileStoreService } from '../../filestore/run-file-store.service';
 import { LeaderboardRunsDbService } from '../../runs/leaderboard-runs-db.service';
 import { PlayerStatusService } from '../../player-status/player-status.service';
+import { serializeWsMessage } from '../../websockets/websocket.service';
 
 @Injectable()
 export class RunSessionService {
@@ -344,29 +347,12 @@ export class RunSessionService {
       )
     );
 
-    // Not awaited, and failures ignored, as the run is already saved.
     // The first result is for the style the run was done in.
-    void this.announceToLobby(userID, results[0]).catch(() => {});
+    const announcement = RunSessionService.serializeAnnouncement(results[0]);
+    // Not awaited, and failures ignored, as the run is already saved.
+    void this.announceToLobby(userID, announcement).catch(() => {});
 
     return results;
-  }
-
-  /**
-   * Send a submitted run to the other members of the player's lobby. Their
-   * clients decide whether to display anything.
-   */
-  private async announceToLobby(
-    userID: number,
-    run: CompletedRunDto
-  ): Promise<void> {
-    const status = await this.playerStatus.getPlayerStatus(userID);
-    if (!status?.lobbyID) return;
-
-    await this.playerStatus.broadcastToLobby(
-      status.lobbyID,
-      { event: 'announce.runsubmission', data: run },
-      { excludeUserID: userID }
-    );
   }
 
   private static processSubmittedRun(
@@ -696,6 +682,46 @@ export class RunSessionService {
     } catch {
       throw new RunValidationError(RunValidationErrorType.INTERNAL_ERROR);
     }
+  }
+
+  /**
+   * Send a submitted run to the other members of the player's lobby. Their
+   * clients decide whether to display anything.
+   */
+  private async announceToLobby(
+    userID: number,
+    announcement: string
+  ): Promise<void> {
+    const status = await this.playerStatus.getPlayerStatus(userID);
+    if (!status?.lobbyID) return;
+
+    await this.playerStatus.broadcastToLobby(status.lobbyID, announcement, {
+      excludeUserID: userID
+    });
+  }
+
+  /**
+   * Serialize a run without its splits, which are by far the largest part of it
+   * and aren't used by announcements.
+   */
+  private static serializeAnnouncement(run: CompletedRunDto): string {
+    const runs: Writable<LeaderboardRunDto>[] = [
+      run.newPersonalBest,
+      run.lastPersonalBest,
+      run.worldRecord
+    ].filter(Boolean);
+    const splits = runs.map((r) => r.splits);
+
+    // Put back afterwards, as the same objects are sent to the player who
+    // submitted the run.
+    for (const r of runs) r.splits = undefined;
+    const message = serializeWsMessage({
+      event: 'announce.runsubmission',
+      data: run
+    });
+    for (const [i, r] of runs.entries()) r.splits = splits[i];
+
+    return message;
   }
 
   //#endregion

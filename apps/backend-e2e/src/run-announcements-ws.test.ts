@@ -189,7 +189,12 @@ describe('Run announcements', () => {
 
     const res = await submitRun();
 
+    // Only the runner is sent splits
     const [run] = res.json();
+    assert.ok(run.newPersonalBest.splits);
+    assert.ok(run.worldRecord.splits);
+    delete run.newPersonalBest.splits;
+    delete run.worldRecord.splits;
     for (const client of [sameMap, otherMap, noMap]) {
       assert.deepEqual(await expectAnnouncement(client), run);
     }
