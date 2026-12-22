@@ -65,7 +65,13 @@ describe('Run announcements', () => {
 
   afterEach(async () => {
     await Promise.all(openClients.map((c) => c.close()));
-    const [, keys] = await valkey.scan(0, 'MATCH', 'lobby:*', 'COUNT', 1000);
+    const [, keys] = await valkey.scan(
+      0,
+      'MATCH',
+      'playerstatus:*',
+      'COUNT',
+      1000
+    );
     if (keys.length > 0) await valkey.del(...keys);
     await db.cleanup('pastRun', 'leaderboardRun', 'user');
   });
@@ -76,7 +82,7 @@ describe('Run announcements', () => {
     const client = await WebsocketTestClient.connect(wsUrl, token);
     openClients.push(client);
     if (status) {
-      const res = await client.sendAndAwait('lobby.update', status);
+      const res = await client.sendAndAwait('status.update', status);
       assert.equal(res.data, null);
     }
     return client;
@@ -175,6 +181,11 @@ describe('Run announcements', () => {
     });
     const noMap = await connect(inLobby(LOBBY_A));
     const otherLobby = await connect(inLobby(LOBBY_B));
+    const onMapNoLobby = await connect({
+      isMapLobby: false,
+      mapID: map.id,
+      gamemode: Gamemode.AHOP
+    });
 
     const res = await submitRun();
 
@@ -182,7 +193,14 @@ describe('Run announcements', () => {
     for (const client of [sameMap, otherMap, noMap]) {
       assert.deepEqual(await expectAnnouncement(client), run);
     }
-    await expectNothing(runnerClient, sameMap, otherMap, noMap, otherLobby);
+    await expectNothing(
+      runnerClient,
+      sameMap,
+      otherMap,
+      noMap,
+      otherLobby,
+      onMapNoLobby
+    );
   });
 
   it("should identify the runner on a player's first completion", async () => {
@@ -233,7 +251,10 @@ describe('Run announcements', () => {
   });
 
   it('should send nothing if the runner is not in a lobby', async () => {
-    await connect(undefined, runnerToken);
+    await connect(
+      { isMapLobby: false, mapID: map.id, gamemode: Gamemode.AHOP },
+      runnerToken
+    );
     const member = await connect(inLobby(LOBBY_A));
 
     await submitRun();

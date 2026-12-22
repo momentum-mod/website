@@ -13,17 +13,17 @@ import {
   wsUrl,
   registerE2ETestFile
 } from './support/e2e-environment';
-import { LobbyService } from '../../backend/src/app/modules/lobby/lobby.service';
+import { PlayerStatusService } from '../../backend/src/app/modules/player-status/player-status.service';
 import { WebsocketService } from '../../backend/src/app/modules/websockets/websocket.service';
 import { AuthenticatedWebSocket } from '../../backend/src/app/modules/websockets/websocket.adapter';
 import { WsResponseDto } from '../../backend/src/app/dto';
 
-// E2E tests for the lobby tracking half of the game connection WebSocket
-// gateway (lobby.update/leave/mapcounts), and the LobbyService queries built on
-// the state it records.
-describe('Game Connection Gateway - lobbies', () => {
+// E2E tests for the player status half of the game connection WebSocket gateway
+// (status.update/clear, lobby.mapcounts), and the PlayerStatusService queries
+// built on the state it records.
+describe('Game Connection Gateway - player statuses', () => {
   registerE2ETestFile();
-  let lobbyService: LobbyService;
+  let playerStatusService: PlayerStatusService;
 
   let user, token: string, openClients: WebsocketTestClient[];
 
@@ -31,7 +31,7 @@ describe('Game Connection Gateway - lobbies', () => {
   const LOBBY_B = '109775241000000002';
 
   before(() => {
-    lobbyService = app.get(LobbyService);
+    playerStatusService = app.get(PlayerStatusService);
   });
 
   beforeEach(async () => {
@@ -41,7 +41,7 @@ describe('Game Connection Gateway - lobbies', () => {
 
   afterEach(async () => {
     await Promise.all(openClients.map((c) => c.close()));
-    await clearLobbies();
+    await clearStatuses();
     await db.cleanup('user');
   });
 
@@ -51,10 +51,16 @@ describe('Game Connection Gateway - lobbies', () => {
     return client;
   };
 
-  async function clearLobbies() {
-    const [, keys] = await valkey.scan(0, 'MATCH', 'lobby:*', 'COUNT', 1000);
+  async function clearStatuses() {
+    const [, keys] = await valkey.scan(
+      0,
+      'MATCH',
+      'playerstatus:*',
+      'COUNT',
+      1000
+    );
     if (keys.length > 0) await valkey.del(...keys);
-    lobbyService['mapCountsCache'].clear();
+    playerStatusService['mapCountsCache'].clear();
   }
 
   // Disconnect cleanup runs from the socket's close event, which nothing
@@ -67,38 +73,40 @@ describe('Game Connection Gateway - lobbies', () => {
     }
   }
 
-  describe('lobby.update', () => {
+  describe('status.update', () => {
     it('should record the lobby the player is in', async () => {
       const client = await connect();
 
-      const res = await client.sendAndAwait('lobby.update', {
+      const res = await client.sendAndAwait('status.update', {
         lobbyID: LOBBY_A,
         isMapLobby: true,
         mapID: 10,
         gamemode: Gamemode.AHOP
       });
 
-      assert.deepEqual(res, { event: 'lobby.update', data: null });
-      assert.deepEqual(await lobbyService.getPlayerStatus(user.id), {
+      assert.deepEqual(res, { event: 'status.update', data: null });
+      assert.deepEqual(await playerStatusService.getPlayerStatus(user.id), {
         lobbyID: LOBBY_A,
         isMapLobby: true,
         mapID: 10,
         gamemode: Gamemode.AHOP
       });
-      assert.deepEqual(await lobbyService.getLobbyMembers(LOBBY_A), [user.id]);
+      assert.deepEqual(await playerStatusService.getLobbyMembers(LOBBY_A), [
+        user.id
+      ]);
     });
 
     it('should record a custom lobby with no map', async () => {
       const client = await connect();
 
-      const res = await client.sendAndAwait('lobby.update', {
+      const res = await client.sendAndAwait('status.update', {
         lobbyID: LOBBY_A,
         isMapLobby: false
       });
 
       assert.equal(res.data, null);
       assert.ok(
-        matchesExact(await lobbyService.getPlayerStatus(user.id), {
+        matchesExact(await playerStatusService.getPlayerStatus(user.id), {
           lobbyID: LOBBY_A,
           isMapLobby: false,
           mapID: undefined,
@@ -107,26 +115,111 @@ describe('Game Connection Gateway - lobbies', () => {
       );
     });
 
+    it('should record the map of a player not in a lobby', async () => {
+      const client = await connect();
+
+      const res = await client.sendAndAwait('status.update', {
+        isMapLobby: false,
+        mapID: 10,
+        gamemode: Gamemode.AHOP
+      });
+
+      assert.equal(res.data, null);
+      assert.deepEqual(await playerStatusService.getPlayerStatus(user.id), {
+        lobbyID: undefined,
+        isMapLobby: false,
+        mapID: 10,
+        gamemode: Gamemode.AHOP
+      });
+      assert.deepEqual(
+        await playerStatusService.getMapPlayers(Gamemode.AHOP, 10),
+        [user.id]
+      );
+      assert.deepEqual(
+        (await playerStatusService.getMapPlayerCounts(Gamemode.AHOP)).counts,
+        []
+      );
+    });
+
+    it('should return an error for a map lobby with no lobby ID', async () => {
+      const client = await connect();
+
+      const res = await client.sendAndAwait('status.update', {
+        isMapLobby: true,
+        mapID: 10,
+        gamemode: Gamemode.AHOP
+      });
+
+      assert.ok(res.data?.error);
+      assert.equal(await playerStatusService.getPlayerStatus(user.id), null);
+    });
+
+    it('should return an error for a status with no lobby or map', async () => {
+      const client = await connect();
+
+      const res = await client.sendAndAwait('status.update', {
+        isMapLobby: false
+      });
+
+      assert.ok(res.data?.error);
+      assert.equal(await playerStatusService.getPlayerStatus(user.id), null);
+    });
+
+    it('should move the player off their previous map', async () => {
+      const client = await connect();
+
+      await client.sendAndAwait('status.update', {
+        lobbyID: LOBBY_A,
+        isMapLobby: false,
+        mapID: 10,
+        gamemode: Gamemode.AHOP
+      });
+      await client.sendAndAwait('status.update', {
+        lobbyID: LOBBY_A,
+        isMapLobby: false,
+        mapID: 11,
+        gamemode: Gamemode.BHOP
+      });
+
+      assert.deepEqual(
+        await playerStatusService.getMapPlayers(Gamemode.AHOP, 10),
+        []
+      );
+      assert.deepEqual(
+        await playerStatusService.getMapPlayers(Gamemode.BHOP, 11),
+        [user.id]
+      );
+
+      await client.sendAndAwait('status.clear');
+
+      assert.deepEqual(
+        await playerStatusService.getMapPlayers(Gamemode.BHOP, 11),
+        []
+      );
+    });
+
     it('should move the player out of their previous lobby', async () => {
       const client = await connect();
 
-      await client.sendAndAwait('lobby.update', {
+      await client.sendAndAwait('status.update', {
         lobbyID: LOBBY_A,
         isMapLobby: true,
         mapID: 10,
         gamemode: Gamemode.AHOP
       });
-      await client.sendAndAwait('lobby.update', {
+      await client.sendAndAwait('status.update', {
         lobbyID: LOBBY_B,
         isMapLobby: true,
         mapID: 11,
         gamemode: Gamemode.AHOP
       });
 
-      assert.deepEqual(await lobbyService.getLobbyMembers(LOBBY_A), []);
-      assert.deepEqual(await lobbyService.getLobbyMembers(LOBBY_B), [user.id]);
+      assert.deepEqual(await playerStatusService.getLobbyMembers(LOBBY_A), []);
+      assert.deepEqual(await playerStatusService.getLobbyMembers(LOBBY_B), [
+        user.id
+      ]);
       assert.deepEqual(
-        (await lobbyService.getMapPlayerCounts(Gamemode.AHOP)).counts,
+        (await playerStatusService.getMapPlayerCounts(Gamemode.AHOP)).counts,
         [{ mapID: 11, count: 1 }]
       );
     });
@@ -134,22 +227,30 @@ describe('Game Connection Gateway - lobbies', () => {
     it('should return an error for a map lobby with no map', async () => {
       const client = await connect();
 
-      const res = await client.sendAndAwait('lobby.update', {
+      const res = await client.sendAndAwait('status.update', {
         lobbyID: LOBBY_A,
         isMapLobby: true
       });
 
       assert.notEqual(res.data.error, undefined);
-      assert.equal(await lobbyService.getPlayerStatus(user.id), null);
+      assert.equal(await playerStatusService.getPlayerStatus(user.id), null);
     });
 
     it('should prune expired members from the sets it writes to', async () => {
       const client = await connect();
-      await valkey.zadd(`lobby:members:${LOBBY_A}`, Date.now() - 1, 999);
-      await valkey.zadd(`lobby:map:${Gamemode.AHOP}:10`, Date.now() - 1, 999);
-      await valkey.zadd(`lobby:maps:${Gamemode.AHOP}`, Date.now() - 1, 12);
+      await valkey.zadd(`playerstatus:members:${LOBBY_A}`, Date.now() - 1, 999);
+      await valkey.zadd(
+        `playerstatus:map:${Gamemode.AHOP}:10`,
+        Date.now() - 1,
+        999
+      );
+      await valkey.zadd(
+        `playerstatus:maps:${Gamemode.AHOP}`,
+        Date.now() - 1,
+        12
+      );
 
-      await client.sendAndAwait('lobby.update', {
+      await client.sendAndAwait('status.update', {
         lobbyID: LOBBY_A,
         isMapLobby: true,
         mapID: 10,
@@ -157,15 +258,15 @@ describe('Game Connection Gateway - lobbies', () => {
       });
 
       assert.deepEqual(
-        await valkey.zrange(`lobby:members:${LOBBY_A}`, 0, '-1'),
+        await valkey.zrange(`playerstatus:members:${LOBBY_A}`, 0, '-1'),
         [user.id.toString()]
       );
       assert.deepEqual(
-        await valkey.zrange(`lobby:map:${Gamemode.AHOP}:10`, 0, '-1'),
+        await valkey.zrange(`playerstatus:map:${Gamemode.AHOP}:10`, 0, '-1'),
         [user.id.toString()]
       );
       assert.deepEqual(
-        await valkey.zrange(`lobby:maps:${Gamemode.AHOP}`, 0, '-1'),
+        await valkey.zrange(`playerstatus:maps:${Gamemode.AHOP}`, 0, '-1'),
         ['10']
       );
     });
@@ -173,42 +274,65 @@ describe('Game Connection Gateway - lobbies', () => {
     it('should return an error for a malformed lobby ID', async () => {
       const client = await connect();
 
-      const res = await client.sendAndAwait('lobby.update', {
+      const res = await client.sendAndAwait('status.update', {
         lobbyID: 'not a steam id',
         isMapLobby: false
       });
 
       assert.notEqual(res.data.error, undefined);
-      assert.equal(await lobbyService.getPlayerStatus(user.id), null);
+      assert.equal(await playerStatusService.getPlayerStatus(user.id), null);
     });
   });
 
-  describe('lobby.leave', () => {
+  describe('status.clear', () => {
     it('should clear the player from their lobby', async () => {
       const client = await connect();
-      await client.sendAndAwait('lobby.update', {
+      await client.sendAndAwait('status.update', {
         lobbyID: LOBBY_A,
         isMapLobby: true,
         mapID: 10,
         gamemode: Gamemode.AHOP
       });
 
-      const res = await client.sendAndAwait('lobby.leave');
+      const res = await client.sendAndAwait('status.clear');
 
-      assert.deepEqual(res, { event: 'lobby.leave', data: null });
-      assert.equal(await lobbyService.getPlayerStatus(user.id), null);
-      assert.deepEqual(await lobbyService.getLobbyMembers(LOBBY_A), []);
+      assert.deepEqual(res, { event: 'status.clear', data: null });
+      assert.equal(await playerStatusService.getPlayerStatus(user.id), null);
+      assert.deepEqual(await playerStatusService.getLobbyMembers(LOBBY_A), []);
       assert.deepEqual(
-        (await lobbyService.getMapPlayerCounts(Gamemode.AHOP)).counts,
+        (await playerStatusService.getMapPlayerCounts(Gamemode.AHOP)).counts,
         []
       );
+    });
+  });
+
+  describe('lobby.update and lobby.leave', () => {
+    it('should still update and clear the status', async () => {
+      const client = await connect();
+
+      const updateRes = await client.sendAndAwait('lobby.update', {
+        lobbyID: LOBBY_A,
+        isMapLobby: true,
+        mapID: 10,
+        gamemode: Gamemode.AHOP
+      });
+
+      assert.deepEqual(updateRes, { event: 'lobby.update', data: null });
+      assert.deepEqual(await playerStatusService.getLobbyMembers(LOBBY_A), [
+        user.id
+      ]);
+
+      const leaveRes = await client.sendAndAwait('lobby.leave');
+
+      assert.deepEqual(leaveRes, { event: 'lobby.leave', data: null });
+      assert.equal(await playerStatusService.getPlayerStatus(user.id), null);
     });
   });
 
   describe('disconnect', () => {
     it("should clear the player's lobby when their connection closes", async () => {
       const client = await connect();
-      await client.sendAndAwait('lobby.update', {
+      await client.sendAndAwait('status.update', {
         lobbyID: LOBBY_A,
         isMapLobby: false
       });
@@ -216,28 +340,33 @@ describe('Game Connection Gateway - lobbies', () => {
       await client.close();
 
       await waitFor(
-        async () => (await lobbyService.getPlayerStatus(user.id)) === null
+        async () =>
+          (await playerStatusService.getPlayerStatus(user.id)) === null
       );
-      assert.deepEqual(await lobbyService.getLobbyMembers(LOBBY_A), []);
+      assert.deepEqual(await playerStatusService.getLobbyMembers(LOBBY_A), []);
     });
 
     it('should leave the lobby alone if another connection has taken it over', async () => {
       const client = await connect();
-      await client.sendAndAwait('lobby.update', {
+      await client.sendAndAwait('status.update', {
         lobbyID: LOBBY_A,
         isMapLobby: false
       });
 
       // As if the user reconnected on another worker, whose update landed
       // before this socket's close.
-      await valkey.hset(`lobby:user:${user.id}`, 'connectionID', 'other');
+      await valkey.hset(
+        `playerstatus:user:${user.id}`,
+        'connectionID',
+        'other'
+      );
 
       await client.close();
       // Give the close handler a chance to (wrongly) run.
       await new Promise((resolve) => setTimeout(resolve, 200));
 
       assert.partialDeepStrictEqual(
-        await lobbyService.getPlayerStatus(user.id),
+        await playerStatusService.getPlayerStatus(user.id),
         {
           lobbyID: LOBBY_A
         }
@@ -264,37 +393,37 @@ describe('Game Connection Gateway - lobbies', () => {
 
     it("should not overwrite the newer connection's lobby", async () => {
       const client = openClients[0];
-      await client.sendAndAwait('lobby.update', {
+      await client.sendAndAwait('status.update', {
         lobbyID: LOBBY_A,
         isMapLobby: false
       });
 
-      await lobbyService.updatePlayerStatus(staleClient, {
+      await playerStatusService.updatePlayerStatus(staleClient, {
         lobbyID: LOBBY_B,
         isMapLobby: false
       });
 
       assert.partialDeepStrictEqual(
-        await lobbyService.getPlayerStatus(user.id),
+        await playerStatusService.getPlayerStatus(user.id),
         {
           lobbyID: LOBBY_A
         }
       );
-      assert.deepEqual(await lobbyService.getLobbyMembers(LOBBY_B), []);
+      assert.deepEqual(await playerStatusService.getLobbyMembers(LOBBY_B), []);
     });
 
     it("should not clear the newer connection's lobby", async () => {
       const client = openClients[0];
-      await client.sendAndAwait('lobby.update', {
+      await client.sendAndAwait('status.update', {
         lobbyID: LOBBY_A,
         isMapLobby: false
       });
 
-      await lobbyService.leaveLobby(staleClient);
-      await lobbyService.handleDisconnect(staleClient);
+      await playerStatusService.clearPlayerStatus(staleClient);
+      await playerStatusService.handleDisconnect(staleClient);
 
       assert.partialDeepStrictEqual(
-        await lobbyService.getPlayerStatus(user.id),
+        await playerStatusService.getPlayerStatus(user.id),
         {
           lobbyID: LOBBY_A
         }
@@ -303,40 +432,40 @@ describe('Game Connection Gateway - lobbies', () => {
 
     it('should not take over after the newer connection left its lobby', async () => {
       const client = openClients[0];
-      await client.sendAndAwait('lobby.update', {
+      await client.sendAndAwait('status.update', {
         lobbyID: LOBBY_A,
         isMapLobby: false
       });
-      await client.sendAndAwait('lobby.leave');
+      await client.sendAndAwait('status.clear');
 
-      await lobbyService.updatePlayerStatus(staleClient, {
+      await playerStatusService.updatePlayerStatus(staleClient, {
         lobbyID: LOBBY_B,
         isMapLobby: false
       });
 
-      assert.equal(await lobbyService.getPlayerStatus(user.id), null);
-      assert.deepEqual(await lobbyService.getLobbyMembers(LOBBY_B), []);
-      assert.equal(lobbyService['localStatuses'].has(user.id), false);
+      assert.equal(await playerStatusService.getPlayerStatus(user.id), null);
+      assert.deepEqual(await playerStatusService.getLobbyMembers(LOBBY_B), []);
+      assert.equal(playerStatusService['localStatuses'].has(user.id), false);
     });
 
     it("should be replaced by a newer connection's lobby", async () => {
-      await lobbyService.updatePlayerStatus(staleClient, {
+      await playerStatusService.updatePlayerStatus(staleClient, {
         lobbyID: LOBBY_B,
         isMapLobby: false
       });
 
-      await openClients[0].sendAndAwait('lobby.update', {
+      await openClients[0].sendAndAwait('status.update', {
         lobbyID: LOBBY_A,
         isMapLobby: false
       });
 
       assert.partialDeepStrictEqual(
-        await lobbyService.getPlayerStatus(user.id),
+        await playerStatusService.getPlayerStatus(user.id),
         {
           lobbyID: LOBBY_A
         }
       );
-      assert.deepEqual(await lobbyService.getLobbyMembers(LOBBY_B), []);
+      assert.deepEqual(await playerStatusService.getLobbyMembers(LOBBY_B), []);
     });
   });
 
@@ -382,7 +511,7 @@ describe('Game Connection Gateway - lobbies', () => {
       ] as const;
       for (const [t, status] of statuses) {
         const client = await connect(t);
-        await client.sendAndAwait('lobby.update', {
+        await client.sendAndAwait('status.update', {
           ...status,
           isMapLobby: true
         });
@@ -408,7 +537,7 @@ describe('Game Connection Gateway - lobbies', () => {
 
     it('should not count players in custom lobbies', async () => {
       const client = await connect();
-      await client.sendAndAwait('lobby.update', {
+      await client.sendAndAwait('status.update', {
         lobbyID: LOBBY_A,
         isMapLobby: false,
         mapID: 10,
@@ -424,8 +553,16 @@ describe('Game Connection Gateway - lobbies', () => {
 
     it('should not count expired entries', async () => {
       const client = await connect();
-      await valkey.zadd(`lobby:maps:${Gamemode.AHOP}`, Date.now() + 60_000, 12);
-      await valkey.zadd(`lobby:map:${Gamemode.AHOP}:12`, Date.now() - 1, 999);
+      await valkey.zadd(
+        `playerstatus:maps:${Gamemode.AHOP}`,
+        Date.now() + 60_000,
+        12
+      );
+      await valkey.zadd(
+        `playerstatus:map:${Gamemode.AHOP}:12`,
+        Date.now() - 1,
+        999
+      );
 
       const res = await client.sendAndAwait('lobby.mapcounts', {
         gamemode: Gamemode.AHOP
@@ -442,7 +579,7 @@ describe('Game Connection Gateway - lobbies', () => {
         mapID: 10,
         gamemode: Gamemode.AHOP
       };
-      await client.sendAndAwait('lobby.update', status);
+      await client.sendAndAwait('status.update', status);
 
       const first = await client.sendAndAwait('lobby.mapcounts', {
         gamemode: Gamemode.AHOP
@@ -451,14 +588,14 @@ describe('Game Connection Gateway - lobbies', () => {
 
       const [, token2] = await db.createAndLoginGameUser();
       const client2 = await connect(token2);
-      await client2.sendAndAwait('lobby.update', status);
+      await client2.sendAndAwait('status.update', status);
 
       const cached = await client.sendAndAwait('lobby.mapcounts', {
         gamemode: Gamemode.AHOP
       });
       assert.deepEqual(cached.data.counts, [{ mapID: 10, count: 1 }]);
 
-      lobbyService['mapCountsCache'].clear();
+      playerStatusService['mapCountsCache'].clear();
       const fresh = await client.sendAndAwait('lobby.mapcounts', {
         gamemode: Gamemode.AHOP
       });
@@ -479,28 +616,28 @@ describe('Game Connection Gateway - lobbies', () => {
   describe('refresh', () => {
     it("should push back the expiry of this worker's statuses", async () => {
       const client = await connect();
-      await client.sendAndAwait('lobby.update', {
+      await client.sendAndAwait('status.update', {
         lobbyID: LOBBY_A,
         isMapLobby: true,
         mapID: 10,
         gamemode: Gamemode.AHOP
       });
-      const membersKey = `lobby:members:${LOBBY_A}`;
+      const membersKey = `playerstatus:members:${LOBBY_A}`;
       const before = Number(await valkey.zscore(membersKey, user.id));
       await new Promise((resolve) => setTimeout(resolve, 10));
 
       // Each tick refreshes one slice of users, so run a full cycle.
       for (let i = 0; i < 12; i++) {
-        await lobbyService['refreshLocalStatuses']();
+        await playerStatusService['refreshLocalStatuses']();
       }
 
       assert.ok(Number(await valkey.zscore(membersKey, user.id)) > before);
-      assert.ok((await valkey.ttl(`lobby:user:${user.id}`)) > 0);
+      assert.ok((await valkey.ttl(`playerstatus:user:${user.id}`)) > 0);
     });
 
     it('should restore statuses Valkey has lost', async () => {
       const client = await connect();
-      await client.sendAndAwait('lobby.update', {
+      await client.sendAndAwait('status.update', {
         lobbyID: LOBBY_A,
         isMapLobby: true,
         mapID: 10,
@@ -508,20 +645,22 @@ describe('Game Connection Gateway - lobbies', () => {
       });
 
       // As if Valkey restarted without persistence
-      await clearLobbies();
+      await clearStatuses();
 
       for (let i = 0; i < 12; i++) {
-        await lobbyService['refreshLocalStatuses']();
+        await playerStatusService['refreshLocalStatuses']();
       }
 
       assert.partialDeepStrictEqual(
-        await lobbyService.getPlayerStatus(user.id),
+        await playerStatusService.getPlayerStatus(user.id),
         {
           lobbyID: LOBBY_A,
           mapID: 10
         }
       );
-      assert.deepEqual(await lobbyService.getLobbyMembers(LOBBY_A), [user.id]);
+      assert.deepEqual(await playerStatusService.getLobbyMembers(LOBBY_A), [
+        user.id
+      ]);
       const res = await client.sendAndAwait('lobby.mapcounts', {
         gamemode: Gamemode.AHOP
       });
@@ -530,14 +669,14 @@ describe('Game Connection Gateway - lobbies', () => {
 
     it('should forget statuses another connection has taken over', async () => {
       const client = await connect();
-      await client.sendAndAwait('lobby.update', {
+      await client.sendAndAwait('status.update', {
         lobbyID: LOBBY_A,
         isMapLobby: false
       });
 
       // As if the user reconnected on another worker and reported a new lobby
       await valkey.hset(
-        `lobby:user:${user.id}`,
+        `playerstatus:user:${user.id}`,
         'connectionID',
         'other',
         'lobbyID',
@@ -545,16 +684,16 @@ describe('Game Connection Gateway - lobbies', () => {
       );
 
       for (let i = 0; i < 12; i++) {
-        await lobbyService['refreshLocalStatuses']();
+        await playerStatusService['refreshLocalStatuses']();
       }
 
       assert.partialDeepStrictEqual(
-        await lobbyService.getPlayerStatus(user.id),
+        await playerStatusService.getPlayerStatus(user.id),
         {
           lobbyID: LOBBY_B
         }
       );
-      assert.equal(lobbyService['localStatuses'].has(user.id), false);
+      assert.equal(playerStatusService['localStatuses'].has(user.id), false);
     });
   });
 
@@ -567,15 +706,15 @@ describe('Game Connection Gateway - lobbies', () => {
       const member = await connect(token2);
       const outsider = await connect(token3);
 
-      await sender.sendAndAwait('lobby.update', {
+      await sender.sendAndAwait('status.update', {
         lobbyID: LOBBY_A,
         isMapLobby: false
       });
-      await member.sendAndAwait('lobby.update', {
+      await member.sendAndAwait('status.update', {
         lobbyID: LOBBY_A,
         isMapLobby: false
       });
-      await outsider.sendAndAwait('lobby.update', {
+      await outsider.sendAndAwait('status.update', {
         lobbyID: LOBBY_B,
         isMapLobby: false
       });
@@ -590,7 +729,7 @@ describe('Game Connection Gateway - lobbies', () => {
       const message = new WsResponseDto(MockDto, 'lobby.test', {
         hello: 'world'
       });
-      await lobbyService.broadcastToLobby(LOBBY_A, message, {
+      await playerStatusService.broadcastToLobby(LOBBY_A, message, {
         excludeUserID: user.id
       });
 

@@ -28,7 +28,7 @@ import { pick } from '@momentum/util-fn';
 import { ValkeyModule } from './modules/valkey/valkey.module';
 import { WebsocketsModule } from './modules/websockets/websockets.module';
 import { IncomingMessage, ServerResponse } from 'node:http';
-import { LobbyModule } from './modules/lobby/lobby.module';
+import { PlayerStatusModule } from './modules/player-status/player-status.module';
 
 @Module({
   imports: [
@@ -142,7 +142,7 @@ import { LobbyModule } from './modules/lobby/lobby.module';
     HealthcheckModule,
     GameConnectionModule,
     TwitchModule,
-    LobbyModule
+    PlayerStatusModule
   ],
   providers: [
     {

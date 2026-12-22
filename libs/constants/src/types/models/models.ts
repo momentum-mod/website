@@ -562,11 +562,12 @@ export interface RunSession {
 }
 
 /**
- * A game client's current Steam lobby, as reported over the game WebSocket.
- * `mapID`/`gamemode` are only set while the player is on a map.
+ * A game client's current Steam lobby and map, as reported over the game
+ * WebSocket. `lobbyID` is only set while in a lobby, and `mapID`/`gamemode` only
+ * while on a map.
  */
-export interface LobbyStatus {
-  lobbyID: string;
+export interface PlayerStatus {
+  lobbyID?: string;
   isMapLobby: boolean;
   mapID?: number;
   gamemode?: Gamemode;

@@ -46,7 +46,7 @@ import { RunProcessor } from './run-processor.class';
 import { ValkeyService } from '../../valkey/valkey.service';
 import { RunFileStoreService } from '../../filestore/run-file-store.service';
 import { LeaderboardRunsDbService } from '../../runs/leaderboard-runs-db.service';
-import { LobbyService } from '../../lobby/lobby.service';
+import { PlayerStatusService } from '../../player-status/player-status.service';
 
 @Injectable()
 export class RunSessionService {
@@ -54,7 +54,7 @@ export class RunSessionService {
 
   constructor(
     @Inject(EXTENDED_PRISMA_SERVICE) private readonly db: ExtendedPrismaService,
-    private readonly lobbyService: LobbyService,
+    private readonly playerStatus: PlayerStatusService,
     private readonly fileStoreService: RunFileStoreService,
     private readonly valkey: ValkeyService,
     private readonly xpSystems: XpSystemsService,
@@ -359,10 +359,10 @@ export class RunSessionService {
     userID: number,
     run: CompletedRunDto
   ): Promise<void> {
-    const status = await this.lobbyService.getPlayerStatus(userID);
+    const status = await this.playerStatus.getPlayerStatus(userID);
     if (!status?.lobbyID) return;
 
-    await this.lobbyService.broadcastToLobby(
+    await this.playerStatus.broadcastToLobby(
       status.lobbyID,
       { event: 'announce.runsubmission', data: run },
       { excludeUserID: userID }
