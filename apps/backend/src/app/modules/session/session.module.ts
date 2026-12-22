@@ -8,6 +8,7 @@ import { RunSessionService } from './run/run-session.service';
 import { KillswitchModule } from '../killswitch/killswitch.module';
 import { ValkeyModule } from '../valkey/valkey.module';
 import { RunsModule } from '../runs/runs.module';
+import { LobbyModule } from '../lobby/lobby.module';
 
 @Module({
   imports: [
@@ -17,7 +18,8 @@ import { RunsModule } from '../runs/runs.module';
     XpSystemsModule,
     forwardRef(() => MapsModule),
     KillswitchModule,
-    forwardRef(() => RunsModule)
+    forwardRef(() => RunsModule),
+    LobbyModule
   ],
   controllers: [SessionController],
   providers: [RunSessionService],
