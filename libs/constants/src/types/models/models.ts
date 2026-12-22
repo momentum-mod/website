@@ -19,6 +19,7 @@ import type { AdminActivityType } from '../../enums/admin-activity-type.enum';
 import type { ReportType } from '../../enums/report-type.enum';
 import type { ChatBanType } from '../../enums/chat-ban.enum';
 import type { KillswitchType } from '../../enums/killswitch.enum';
+import type { AnnouncementType } from '../../enums/announcement-type.enum';
 import type { ReportCategory } from '../../enums/report-category.enum';
 import type { SteamGame } from '../../enums/steam-game.enum';
 import type { MapCreditType } from '../../enums/map-credit-type.enum';
@@ -569,6 +570,15 @@ export interface LobbyStatus {
   isMapLobby: boolean;
   mapID?: number;
   gamemode?: Gamemode;
+}
+
+/**
+ * An admin announcement sent to every connected game client, rather than stored
+ * as a notification.
+ */
+export interface TemporaryAnnouncement {
+  message: string;
+  type: AnnouncementType;
 }
 
 export interface MapLobbyPlayerCount {

@@ -10,6 +10,7 @@ import { MessageService } from '@openng/optimus-ui/api';
 import { AdminService } from '../../../services/data/admin.service';
 import * as Enum from '@momentum/enum';
 import {
+  AnnouncementType,
   KillswitchType,
   Killswitches,
   MAX_ADMIN_ANNOUNCEMENT_LENGTH
@@ -39,6 +40,7 @@ export class UtilitiesComponent implements OnInit {
   private readonly nnfb = inject(NonNullableFormBuilder);
 
   protected readonly KillswitchTypes = Enum.values(KillswitchType);
+  protected readonly AnnouncementTypes = Enum.entries(AnnouncementType);
   protected readonly MAX_ADMIN_ANNOUNCEMENT_LENGTH =
     MAX_ADMIN_ANNOUNCEMENT_LENGTH;
 
@@ -60,7 +62,9 @@ export class UtilitiesComponent implements OnInit {
         Validators.minLength(20), // Reasonable length to require some context.
         Validators.maxLength(MAX_ADMIN_ANNOUNCEMENT_LENGTH)
       ]
-    })
+    }),
+    temporary: this.nnfb.control<boolean>(false),
+    type: this.nnfb.control<AnnouncementType>(AnnouncementType.INFO)
   });
 
   // Forms get reset from async dialog callbacks, so the template reads these
@@ -178,12 +182,14 @@ export class UtilitiesComponent implements OnInit {
   }
 
   makeAnnouncement() {
+    const { message, temporary, type } = this.announcementForm.getRawValue();
     this.dialogService
       .open(ConfirmDialogComponent, {
         header: 'Create announcement?',
         data: {
-          message:
-            'This will send out a notification to ALL users. Are you sure you want to create the announcement?',
+          message: temporary
+            ? 'This will send the announcement to ALL players currently in game. Are you sure you want to send it?'
+            : 'This will send out a notification to ALL users. Are you sure you want to create the announcement?',
           abortMessage: 'Cancel',
           proceedMessage: 'Create Announcement'
         }
@@ -192,7 +198,9 @@ export class UtilitiesComponent implements OnInit {
         if (!shouldProceed) return;
 
         this.adminService
-          .createAnnouncement({ message: this.message.value })
+          .createAnnouncement(
+            temporary ? { message, temporary, type } : { message }
+          )
           .subscribe({
             next: () => {
               this.messageService.add({

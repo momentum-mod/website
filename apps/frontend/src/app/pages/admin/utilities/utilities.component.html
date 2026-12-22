@@ -20,7 +20,18 @@
           <span class="mt-1 ml-2 text-sm">{{ MAX_ADMIN_ANNOUNCEMENT_LENGTH - messageLength() | plural: 'character' }} remaining</span>
         }
       </div>
-      <button class="btn btn-blue" type="submit" [disabled]="messageInvalid()">Submit</button>
+      <label class="my-2 flex items-center">
+        <input type="checkbox" class="checkbox mr-2" formControlName="temporary" />
+        Temporary (only sent to players in game)
+      </label>
+      @if (announcementForm.value.temporary) {
+        <select class="my-2" formControlName="type">
+          @for (entry of AnnouncementTypes; track entry[1]) {
+            <option [ngValue]="entry[1]">{{ entry[0] }}</option>
+          }
+        </select>
+      }
+      <button class="btn btn-blue" type="submit" [disabled]="message.invalid">Submit</button>
     </form>
 
     <form (ngSubmit)="showKillswitchesVerifyDialog()" [formGroup]="killswitchForm">

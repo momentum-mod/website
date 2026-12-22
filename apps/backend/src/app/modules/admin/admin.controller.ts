@@ -492,7 +492,10 @@ export class AdminController {
 
   @Post('/announcement')
   @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: 'Make an announcement to all users' })
+  @ApiOperation({
+    summary:
+      'Make an announcement to all users, or a temporary one to all connected game clients'
+  })
   @ApiCreatedResponse({ description: 'Successfully send out an announcement' })
   @ApiBody({ type: AdminAnnouncementDto, required: true })
   createAdminAnnouncement(

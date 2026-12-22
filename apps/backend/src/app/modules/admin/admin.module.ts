@@ -11,6 +11,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { FileStoreModule } from '../filestore/file-store.module';
 import { ReportsModule } from '../reports/reports.module';
+import { WebsocketsModule } from '../websockets/websockets.module';
 
 @Module({
   imports: [
@@ -21,7 +22,8 @@ import { ReportsModule } from '../reports/reports.module';
     KillswitchModule,
     NotificationsModule,
     FileStoreModule,
-    ReportsModule
+    ReportsModule,
+    WebsocketsModule
   ],
   controllers: [AdminController],
   providers: [AdminService, AdminActivityService, NotificationsService],

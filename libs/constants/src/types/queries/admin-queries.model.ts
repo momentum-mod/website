@@ -1,4 +1,5 @@
 ﻿import { AdminActivityType } from '../../enums/admin-activity-type.enum';
+import { AnnouncementType } from '../../enums/announcement-type.enum';
 import { PagedQuery } from './pagination.model';
 
 export type AdminGetReportsExpand = ('submitter' | 'resolver' | 'target')[];
@@ -22,4 +23,13 @@ export type AdminGetChatBansQuery = PagedQuery & {
   expand?: AdminGetChatBansExpand;
 };
 
-export type AdminAnnouncement = { message: string };
+export type AdminAnnouncement = {
+  message: string;
+  /**
+   * If true, sends the announcement to every connected game client instead of
+   * storing a notification for every user.
+   */
+  temporary?: boolean;
+  /** Only for temporary announcements. Defaults to INFO. */
+  type?: AnnouncementType;
+};
