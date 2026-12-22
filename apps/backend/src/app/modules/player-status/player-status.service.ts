@@ -283,10 +283,13 @@ export class PlayerStatusService implements OnModuleInit {
 
   /**
    * Send a message to every connected user in a lobby.
+   *
+   * A DTO isn't serialized until the members have been fetched, so if it could
+   * change before then, pass the result of `serializeWsMessage` instead.
    */
   async broadcastToLobby<T>(
     lobbyID: string,
-    message: WsResponseDto<T>,
+    message: WsResponseDto<T> | string,
     { excludeUserID }: { excludeUserID?: number } = {}
   ): Promise<void> {
     let recipients = await this.getLobbyMembers(lobbyID);
