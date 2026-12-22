@@ -101,9 +101,10 @@ export class GameConnectionGateway implements OnGatewayDisconnect {
     @ConnectedSocket() client: AuthenticatedWebSocket,
     @MessageBody() data: LobbyStatusDto
   ): Promise<WsResponse<null>> {
+    await this.lobby.updatePlayerStatus(client, data);
     return {
       event: 'lobby.update',
-      data: await this.lobby.updateStatus(client, data)
+      data: null
     };
   }
 
@@ -111,9 +112,10 @@ export class GameConnectionGateway implements OnGatewayDisconnect {
   async leaveLobby(
     @ConnectedSocket() client: AuthenticatedWebSocket
   ): Promise<WsResponse<null>> {
+    await this.lobby.leaveLobby(client);
     return {
       event: 'lobby.leave',
-      data: await this.lobby.leaveLobby(client)
+      data: null
     };
   }
 

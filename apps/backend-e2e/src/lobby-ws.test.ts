@@ -79,7 +79,7 @@ describe('Game Connection Gateway - lobbies', () => {
       });
 
       assert.deepEqual(res, { event: 'lobby.update', data: null });
-      assert.deepEqual(await lobbyService.getStatus(user.id), {
+      assert.deepEqual(await lobbyService.getPlayerStatus(user.id), {
         lobbyID: LOBBY_A,
         isMapLobby: true,
         mapID: 10,
@@ -98,7 +98,7 @@ describe('Game Connection Gateway - lobbies', () => {
 
       assert.equal(res.data, null);
       assert.ok(
-        matchesExact(await lobbyService.getStatus(user.id), {
+        matchesExact(await lobbyService.getPlayerStatus(user.id), {
           lobbyID: LOBBY_A,
           isMapLobby: false,
           mapID: undefined,
@@ -140,7 +140,7 @@ describe('Game Connection Gateway - lobbies', () => {
       });
 
       assert.notEqual(res.data.error, undefined);
-      assert.equal(await lobbyService.getStatus(user.id), null);
+      assert.equal(await lobbyService.getPlayerStatus(user.id), null);
     });
 
     it('should prune expired members from the sets it writes to', async () => {
@@ -179,7 +179,7 @@ describe('Game Connection Gateway - lobbies', () => {
       });
 
       assert.notEqual(res.data.error, undefined);
-      assert.equal(await lobbyService.getStatus(user.id), null);
+      assert.equal(await lobbyService.getPlayerStatus(user.id), null);
     });
   });
 
@@ -196,7 +196,7 @@ describe('Game Connection Gateway - lobbies', () => {
       const res = await client.sendAndAwait('lobby.leave');
 
       assert.deepEqual(res, { event: 'lobby.leave', data: null });
-      assert.equal(await lobbyService.getStatus(user.id), null);
+      assert.equal(await lobbyService.getPlayerStatus(user.id), null);
       assert.deepEqual(await lobbyService.getLobbyMembers(LOBBY_A), []);
       assert.deepEqual(
         (await lobbyService.getMapPlayerCounts(Gamemode.AHOP)).counts,
@@ -216,7 +216,7 @@ describe('Game Connection Gateway - lobbies', () => {
       await client.close();
 
       await waitFor(
-        async () => (await lobbyService.getStatus(user.id)) === null
+        async () => (await lobbyService.getPlayerStatus(user.id)) === null
       );
       assert.deepEqual(await lobbyService.getLobbyMembers(LOBBY_A), []);
     });
@@ -236,9 +236,12 @@ describe('Game Connection Gateway - lobbies', () => {
       // Give the close handler a chance to (wrongly) run.
       await new Promise((resolve) => setTimeout(resolve, 200));
 
-      assert.partialDeepStrictEqual(await lobbyService.getStatus(user.id), {
-        lobbyID: LOBBY_A
-      });
+      assert.partialDeepStrictEqual(
+        await lobbyService.getPlayerStatus(user.id),
+        {
+          lobbyID: LOBBY_A
+        }
+      );
     });
   });
 
@@ -266,14 +269,17 @@ describe('Game Connection Gateway - lobbies', () => {
         isMapLobby: false
       });
 
-      await lobbyService.updateStatus(staleClient, {
+      await lobbyService.updatePlayerStatus(staleClient, {
         lobbyID: LOBBY_B,
         isMapLobby: false
       });
 
-      assert.partialDeepStrictEqual(await lobbyService.getStatus(user.id), {
-        lobbyID: LOBBY_A
-      });
+      assert.partialDeepStrictEqual(
+        await lobbyService.getPlayerStatus(user.id),
+        {
+          lobbyID: LOBBY_A
+        }
+      );
       assert.deepEqual(await lobbyService.getLobbyMembers(LOBBY_B), []);
     });
 
@@ -287,9 +293,12 @@ describe('Game Connection Gateway - lobbies', () => {
       await lobbyService.leaveLobby(staleClient);
       await lobbyService.handleDisconnect(staleClient);
 
-      assert.partialDeepStrictEqual(await lobbyService.getStatus(user.id), {
-        lobbyID: LOBBY_A
-      });
+      assert.partialDeepStrictEqual(
+        await lobbyService.getPlayerStatus(user.id),
+        {
+          lobbyID: LOBBY_A
+        }
+      );
     });
 
     it('should not take over after the newer connection left its lobby', async () => {
@@ -300,18 +309,18 @@ describe('Game Connection Gateway - lobbies', () => {
       });
       await client.sendAndAwait('lobby.leave');
 
-      await lobbyService.updateStatus(staleClient, {
+      await lobbyService.updatePlayerStatus(staleClient, {
         lobbyID: LOBBY_B,
         isMapLobby: false
       });
 
-      assert.equal(await lobbyService.getStatus(user.id), null);
+      assert.equal(await lobbyService.getPlayerStatus(user.id), null);
       assert.deepEqual(await lobbyService.getLobbyMembers(LOBBY_B), []);
       assert.equal(lobbyService['localStatuses'].has(user.id), false);
     });
 
     it("should be replaced by a newer connection's lobby", async () => {
-      await lobbyService.updateStatus(staleClient, {
+      await lobbyService.updatePlayerStatus(staleClient, {
         lobbyID: LOBBY_B,
         isMapLobby: false
       });
@@ -321,9 +330,12 @@ describe('Game Connection Gateway - lobbies', () => {
         isMapLobby: false
       });
 
-      assert.partialDeepStrictEqual(await lobbyService.getStatus(user.id), {
-        lobbyID: LOBBY_A
-      });
+      assert.partialDeepStrictEqual(
+        await lobbyService.getPlayerStatus(user.id),
+        {
+          lobbyID: LOBBY_A
+        }
+      );
       assert.deepEqual(await lobbyService.getLobbyMembers(LOBBY_B), []);
     });
   });
@@ -502,10 +514,13 @@ describe('Game Connection Gateway - lobbies', () => {
         await lobbyService['refreshLocalStatuses']();
       }
 
-      assert.partialDeepStrictEqual(await lobbyService.getStatus(user.id), {
-        lobbyID: LOBBY_A,
-        mapID: 10
-      });
+      assert.partialDeepStrictEqual(
+        await lobbyService.getPlayerStatus(user.id),
+        {
+          lobbyID: LOBBY_A,
+          mapID: 10
+        }
+      );
       assert.deepEqual(await lobbyService.getLobbyMembers(LOBBY_A), [user.id]);
       const res = await client.sendAndAwait('lobby.mapcounts', {
         gamemode: Gamemode.AHOP
@@ -533,9 +548,12 @@ describe('Game Connection Gateway - lobbies', () => {
         await lobbyService['refreshLocalStatuses']();
       }
 
-      assert.partialDeepStrictEqual(await lobbyService.getStatus(user.id), {
-        lobbyID: LOBBY_B
-      });
+      assert.partialDeepStrictEqual(
+        await lobbyService.getPlayerStatus(user.id),
+        {
+          lobbyID: LOBBY_B
+        }
+      );
       assert.equal(lobbyService['localStatuses'].has(user.id), false);
     });
   });

@@ -1,7 +1,11 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { ClientContext, Result } from 'iovalkey';
-import { Gamemode, MapLobbyPlayerCount } from '@momentum/constants';
+import {
+  Gamemode,
+  LobbyStatus,
+  MapLobbyPlayerCount
+} from '@momentum/constants';
 import { LobbyStatusDto, WsResponseDto } from '../../dto';
 import { ValkeyService } from '../valkey/valkey.service';
 import {
@@ -18,6 +22,26 @@ import { AuthenticatedWebSocket } from '../websockets/websocket.adapter';
  * over the game WebSocket. That's enough to message everyone in a lobby, and to
  * count the players in each map's lobbies without relying on Steam's lobby
  * search, which doesn't reliably return every lobby.
+ *
+ * To ensure atomicity all writes are done through a single Lua script
+ * (writeLobbyStatus).
+ *
+ * The data stored in Valkey are:
+ *
+ * lobby:user:<userID> [hash]
+ *   - the user's current lobby status {@link LobbyStatus}
+ *   - plus which connection owns it
+ *   - be mindful that though this is Steam-related, this is the numeric
+ *     *userID*, not SteamID.
+ *
+ * lobby:members:<lobbyID> [sorted set]
+ *   - user IDs of everyone in a lobby.
+ *
+ * lobby:map:<gamemode>:<mapID> [sorted set]
+ *   - user IDs of everyone in a map's lobbies for a gamemode.
+ *
+ * lobby:maps:<gamemode> [sorted set]
+ *   - map IDs of every map with anyone in its lobbies for a gamemode.
  *
  * State is kept in Valkey so every worker sees it, but each entry is owned by
  * the connection that reported it. Closing that connection removes the entry,
@@ -74,13 +98,11 @@ export class LobbyService implements OnModuleInit {
 
   //#region Game WebSocket
 
-  /**
-   * Set the lobby the client is in, replacing whatever it reported before.
-   */
-  async updateStatus(
+  /** Set the lobby the client is in, replacing whatever it reported before. */
+  async updatePlayerStatus(
     client: AuthenticatedWebSocket,
     status: LobbyStatusDto
-  ): Promise<null> {
+  ): Promise<void> {
     const { userID, connectionID, connectedAt } = client;
 
     // A stale connection's write is rejected by Valkey, which the check below
@@ -97,15 +119,14 @@ export class LobbyService implements OnModuleInit {
     }
 
     this.logger.debug(
-      `updateStatus: (userID=${userID}, lobbyID=${status.lobbyID}, isMapLobby=${status.isMapLobby}, mapID=${status.mapID}, gamemode=${status.gamemode})`
+      `updatePlayerStatus: (userID=${userID}, lobbyID=${status.lobbyID}, ` +
+        `isMapLobby=${status.isMapLobby}, mapID=${status.mapID}, ` +
+        `gamemode=${status.gamemode})`
     );
-    return null;
   }
 
-  /**
-   * Clear the client's lobby, after it has left one.
-   */
-  async leaveLobby(client: AuthenticatedWebSocket): Promise<null> {
+  /** Clear the client's lobby, after it has left one. */
+  async leaveLobby(client: AuthenticatedWebSocket): Promise<void> {
     const { userID } = client;
 
     if (!this.hasNewerLocalStatus(client)) {
@@ -114,7 +135,6 @@ export class LobbyService implements OnModuleInit {
     await this.writeStatus(client, null, Ownership.ANY);
 
     this.logger.debug(`leaveLobby: (userID=${userID})`);
-    return null;
   }
 
   /**
@@ -199,10 +219,8 @@ export class LobbyService implements OnModuleInit {
 
   //#region Queries
 
-  /**
-   * The lobby a user is currently in, if they're connected and in one.
-   */
-  async getStatus(userID: number): Promise<LobbyStatusDto | null> {
+  /** The lobby a user is currently in, if they're connected and in one. */
+  async getPlayerStatus(userID: number): Promise<LobbyStatus | null> {
     const stored = await this.valkey.hgetall(userKey(userID));
     if (!stored?.lobbyID) return null;
 
@@ -378,11 +396,6 @@ const MAP_MEMBERS_PREFIX = 'lobby:map:';
 /** Sorted set of map IDs with anyone in their lobbies, suffixed `<gamemode>`. */
 const ACTIVE_MAPS_PREFIX = 'lobby:maps:';
 
-/**
- * Hash of the user's lobby status, plus the connection that owns it. Outlives
- * the status itself, with only the owner left, as described on
- * {@link LobbyService}.
- */
 function userKey(userID: number): string {
   return `lobby:user:${userID}`;
 }
