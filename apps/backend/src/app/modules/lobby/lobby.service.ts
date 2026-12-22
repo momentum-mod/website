@@ -23,8 +23,12 @@ import { AuthenticatedWebSocket } from '../websockets/websocket.adapter';
  * count the players in each map's lobbies without relying on Steam's lobby
  * search, which doesn't reliably return every lobby.
  *
- * To ensure atomicity all writes are done through a single Lua script
- * (writeLobbyStatus).
+ * The user hash is the source of truth. The sorted sets are indexes derived
+ * from it, so that finding everyone in a lobby doesn't mean scanning every
+ * user. A status change can touch several of them at once, so all writes go
+ * through a single Lua script (WRITE_STATUS_SCRIPT), which Valkey runs
+ * atomically: a write can't leave a user in two lobbies, or in an index that
+ * doesn't match their hash.
  *
  * The data stored in Valkey are:
  *
@@ -42,6 +46,15 @@ import { AuthenticatedWebSocket } from '../websockets/websocket.adapter';
  *
  * lobby:maps:<gamemode> [sorted set]
  *   - map IDs of every map with anyone in its lobbies for a gamemode.
+ *
+ * E.g. user 7 in map lobby L, playing map 10 in gamemode 1, is a member of
+ * members:L and map:1:10, and map 10 is a member of maps:1. In a custom lobby
+ * they'd only be in members:L.
+ *
+ * Hashes expire as a whole, but members of a sorted set can't expire
+ * individually. Instead each member's score is when it expires (ms), and reads
+ * only ask for scores after now: `(${now}` to `+inf`, where `(` means
+ * exclusive.
  *
  * State is kept in Valkey so every worker sees it, but each entry is owned by
  * the connection that reported it. Closing that connection removes the entry,
@@ -111,6 +124,8 @@ export class LobbyService implements OnModuleInit {
       this.localStatuses.set(userID, { connectionID, connectedAt, status });
     }
     const written = await this.writeStatus(client, status, Ownership.ANY);
+    // Check it's still ours, as a newer connection may have replaced it while
+    // we were waiting.
     if (
       !written &&
       this.localStatuses.get(userID)?.connectionID === connectionID
@@ -149,6 +164,8 @@ export class LobbyService implements OnModuleInit {
     }
 
     try {
+      // Unlike leaveLobby, must not touch a status that isn't ours: the user
+      // may have already reconnected.
       await this.writeStatus(client, null, Ownership.OWNED);
     } catch (error) {
       // Nothing awaits this, and the TTL reaps the entry regardless.
@@ -201,6 +218,8 @@ export class LobbyService implements OnModuleInit {
     );
     if (mapIDs.length === 0) return [];
 
+    // Maps stay in the active set for a while after their last player leaves,
+    // so some of these may turn out to be empty.
     const pipeline = this.valkey.pipeline();
     for (const mapID of mapIDs) {
       pipeline.zcount(mapMembersKey(gamemode, mapID), `(${now}`, '+inf');
@@ -317,6 +336,7 @@ export class LobbyService implements OnModuleInit {
           userID,
           { connectionID, connectedAt },
           status,
+          // NONE is what restores statuses that Valkey has lost
           Ownership.OWNED_OR_NONE
         )
       );
@@ -338,6 +358,7 @@ export class LobbyService implements OnModuleInit {
           error
         );
       } else if (
+        // Rejected, so another connection owns the status now
         written !== 1 &&
         this.localStatuses.get(userID)?.connectionID === connectionID
       ) {
@@ -386,8 +407,8 @@ const REFRESH_BUCKETS = REFRESH_INTERVAL_MS / REFRESH_TICK_MS;
 
 const MAP_COUNTS_CACHE_MS = 5000;
 
-// The index sets are sorted sets scored by each entry's expiry time (ms), as
-// sorted set members can't expire individually.
+// Prefixes of the index sets, which WRITE_STATUS_SCRIPT also builds keys from.
+// See LobbyService for how they fit together.
 
 /** Sorted set of user IDs in a lobby. */
 const LOBBY_MEMBERS_PREFIX = 'lobby:members:';
@@ -412,6 +433,11 @@ function activeMapsKey(gamemode: Gamemode): string {
   return ACTIVE_MAPS_PREFIX + gamemode;
 }
 
+/**
+ * Arguments for WRITE_STATUS_SCRIPT, which reads them by position, so the order
+ * must match its ARGV. Arguments are all sent as strings, so '' stands in for
+ * missing values.
+ */
 function writeStatusArgs(
   userID: number,
   { connectionID, connectedAt }: Connection,
@@ -436,6 +462,11 @@ function writeStatusArgs(
 }
 
 /**
+ * Replaces a user's status, and moves them between the index sets to match.
+ * See {@link LobbyService} for the data involved.
+ *
+ * Returns 1 if the status was written, or 0 if the connection wasn't allowed to.
+ *
  * KEYS[1]: user key
  * ARGV: userID, connectionID, connectedAt (ms), ownership (see Ownership),
  *       lobbyID ('' to clear), isMapLobby (1/0), mapID (or ''), gamemode (or ''),
@@ -457,16 +488,20 @@ local userID, connectionID, connectedAt, ownership = ARGV[1], ARGV[2], ARGV[3], 
 local lobbyID, isMapLobby, mapID, gamemode = ARGV[5], ARGV[6], ARGV[7], ARGV[8]
 local expiresAt, ttl, now = ARGV[9], ARGV[10], ARGV[11]
 
+-- Fields that aren't set come back as false
 local old = redis.call('HMGET', userKey, 'connectionID', 'connectedAt', 'lobbyID', 'isMapLobby', 'mapID', 'gamemode')
 local owner = old[1]
+
+-- 1. Check the connection is allowed to write. It always is if it's the owner.
 if owner ~= connectionID then
-  if ownership == '1' then
+  if ownership == '1' then -- OWNED
     return 0
   end
   if owner then
-    if ownership == '2' then
+    if ownership == '2' then -- OWNED_OR_NONE
       return 0
     end
+    -- ANY, but never by a connection older than the owner
     local ownerAt = tonumber(old[2]) or 0
     if ownerAt > tonumber(connectedAt)
       or (ownerAt == tonumber(connectedAt) and owner > connectionID) then
@@ -475,6 +510,8 @@ if owner ~= connectionID then
   end
 end
 
+-- 2. Remove the user from every index their old status put them in. They're
+-- added back below to any that still apply.
 if old[3] then
   redis.call('ZREM', '${LOBBY_MEMBERS_PREFIX}' .. old[3], userID)
 end
@@ -482,6 +519,8 @@ if old[4] == '1' and old[5] and old[6] then
   redis.call('ZREM', '${MAP_MEMBERS_PREFIX}' .. old[6] .. ':' .. old[5], userID)
 end
 
+-- 3. Replace the user hash, deleting it first so that no old fields are left.
+-- The owner is kept even when clearing, to fence off older connections.
 redis.call('DEL', userKey)
 redis.call('HSET', userKey, 'connectionID', connectionID, 'connectedAt', connectedAt)
 if lobbyID == '' then
@@ -495,6 +534,8 @@ if mapID ~= '' then
 end
 redis.call('EXPIRE', userKey, ttl)
 
+-- 4. Add the user to the indexes for their new status. The TTL on each set is
+-- for when nobody is left to write to it.
 local membersKey = '${LOBBY_MEMBERS_PREFIX}' .. lobbyID
 redis.call('ZADD', membersKey, expiresAt, userID)
 redis.call('ZREMRANGEBYSCORE', membersKey, '-inf', now)
@@ -506,6 +547,9 @@ if isMapLobby == '1' and mapID ~= '' then
   redis.call('ZREMRANGEBYSCORE', mapKey, '-inf', now)
   redis.call('EXPIRE', mapKey, ttl)
 
+  -- The members here are maps rather than users. A map lasts as long as its
+  -- longest-lived player, so GT stops its expiry being brought forward. Step 2
+  -- doesn't remove maps, as others may still be on them; they expire instead.
   local mapsKey = '${ACTIVE_MAPS_PREFIX}' .. gamemode
   redis.call('ZADD', mapsKey, 'GT', expiresAt, mapID)
   redis.call('ZREMRANGEBYSCORE', mapsKey, '-inf', now)
