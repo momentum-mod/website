@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { RunAnnouncementDto, WsResponseDto } from '../../dto';
-import { LobbyService } from '../lobby/lobby.service';
+import { PlayerStatusService } from '../player-status/player-status.service';
 import { WebsocketService } from '../websockets/websocket.service';
 import {
   AnnouncedRun,
@@ -20,7 +20,7 @@ export class RunAnnouncementsService {
   private readonly logger = new Logger(RunAnnouncementsService.name);
 
   constructor(
-    private readonly lobby: LobbyService,
+    private readonly playerStatus: PlayerStatusService,
     private readonly wsService: WebsocketService
   ) {}
 
@@ -29,13 +29,13 @@ export class RunAnnouncementsService {
    */
   async announce(run: AnnouncedRun, results: StyleResult[]): Promise<void> {
     try {
-      const runnerStatus = await this.lobby.getStatus(run.userID);
+      const runnerStatus = await this.playerStatus.getStatus(run.userID);
       const [mapPlayers, lobbyMembers] = await Promise.all([
         results.some((result) => isMainWR(run, result))
-          ? this.lobby.getMapPlayers(run.gamemode, run.mapID)
+          ? this.playerStatus.getMapPlayers(run.gamemode, run.mapID)
           : [],
         runnerStatus?.lobbyID
-          ? this.lobby.getLobbyMemberStatuses(runnerStatus.lobbyID)
+          ? this.playerStatus.getLobbyMemberStatuses(runnerStatus.lobbyID)
           : []
       ]);
 
