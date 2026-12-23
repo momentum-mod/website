@@ -31,6 +31,7 @@ import type { Vector, Vector2D } from '../utils/vector.type';
 import type { Style } from '../../enums/style.enum';
 import type { float, uint16, uint8, vec3 } from '../utils/numeric.type';
 import type { MapSubmissionType } from '../../enums/map-submission-type.enum';
+import type { RunAnnouncementReason } from '../../enums/run.enum';
 
 /* eslint @typescript-eslint/no-namespace: 0 */
 
@@ -561,14 +562,16 @@ export interface RunSession {
 }
 
 /**
- * A game client's current Steam lobby, as reported over the game WebSocket.
- * `mapID`/`gamemode` are only set while the player is on a map.
+ * A game client's current Steam lobby and map, as reported over the game
+ * WebSocket. `lobbyID` is only set while in a lobby, `mapID`/`gamemode` only
+ * while on a map, and `spectatingSteamID` only while spectating a lobby member.
  */
-export interface LobbyStatus {
-  lobbyID: string;
+export interface PlayerStatus {
+  lobbyID?: string;
   isMapLobby: boolean;
   mapID?: number;
   gamemode?: Gamemode;
+  spectatingSteamID?: string;
 }
 
 export interface MapLobbyPlayerCount {
@@ -579,6 +582,31 @@ export interface MapLobbyPlayerCount {
 export interface MapLobbyPlayerCounts {
   gamemode: Gamemode;
   counts: MapLobbyPlayerCount[];
+}
+
+/**
+ * A run by another player, pushed over the game WebSocket to the players it
+ * concerns.
+ */
+export interface RunAnnouncement {
+  reasons: Flags<RunAnnouncementReason>;
+  userID: number;
+  steamID: string;
+  alias: string;
+  mapID: number;
+  mapName: string;
+  gamemode: Gamemode;
+  trackType: TrackType;
+  trackNum: number;
+  style: Style;
+  time: number;
+  isWR: boolean;
+  isPB: boolean;
+  /** Only set for PBs */
+  rank?: number;
+  totalRuns: number;
+  /** The previous WR for a WR, otherwise the player's previous PB, if any */
+  previousTime?: number;
 }
 
 export interface RunSessionTimestamp {

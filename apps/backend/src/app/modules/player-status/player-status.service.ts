@@ -2,7 +2,7 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { ClientContext, Result } from 'iovalkey';
 import { Gamemode, MapLobbyPlayerCount } from '@momentum/constants';
-import { LobbyStatusDto, WsResponseDto } from '../../dto';
+import { PlayerStatusDto, WsResponseDto } from '../../dto';
 import { ValkeyService } from '../valkey/valkey.service';
 import {
   isNewerConnection,
@@ -11,13 +11,13 @@ import {
 import { AuthenticatedWebSocket } from '../websockets/websocket.adapter';
 
 /**
- * Tracks which Steam lobby each connected game client is in, and which map
- * they're on within it.
+ * Tracks which Steam lobby each connected game client is in, which map they're
+ * on, and which lobby member they're spectating.
  *
  * Lobbies live entirely in Steam; the backend only knows what clients report
- * over the game WebSocket. That's enough to message everyone in a lobby, and to
- * count the players in each map's lobbies without relying on Steam's lobby
- * search, which doesn't reliably return every lobby.
+ * over the game WebSocket. That's enough to message everyone in a lobby or on a
+ * map, and to count the players in each map's lobbies without relying on
+ * Steam's lobby search, which doesn't reliably return every lobby.
  *
  * State is kept in Valkey so every worker sees it, but each entry is owned by
  * the connection that reported it. Closing that connection removes the entry,
@@ -32,8 +32,8 @@ import { AuthenticatedWebSocket } from '../websockets/websocket.adapter';
  * fence off those late writes even after the user has left their lobby.
  */
 @Injectable()
-export class LobbyService implements OnModuleInit {
-  private readonly logger = new Logger(LobbyService.name);
+export class PlayerStatusService implements OnModuleInit {
+  private readonly logger = new Logger(PlayerStatusService.name);
 
   /**
    * Statuses reported by connections on this worker, which this worker is
@@ -66,7 +66,7 @@ export class LobbyService implements OnModuleInit {
   onModuleInit() {
     // Sent as EVALSHA, so the script body only crosses the wire when Valkey
     // doesn't have it cached yet.
-    this.valkey.defineCommand('writeLobbyStatus', {
+    this.valkey.defineCommand('writePlayerStatus', {
       numberOfKeys: 1,
       lua: WRITE_STATUS_SCRIPT
     });
@@ -75,11 +75,12 @@ export class LobbyService implements OnModuleInit {
   //#region Game WebSocket
 
   /**
-   * Set the lobby the client is in, replacing whatever it reported before.
+   * Set the lobby and map the client is in, replacing whatever it reported
+   * before.
    */
   async updateStatus(
     client: AuthenticatedWebSocket,
-    status: LobbyStatusDto
+    status: PlayerStatusDto
   ): Promise<null> {
     const { userID, connectionID, connectedAt } = client;
 
@@ -97,15 +98,16 @@ export class LobbyService implements OnModuleInit {
     }
 
     this.logger.debug(
-      `updateStatus: (userID=${userID}, lobbyID=${status.lobbyID}, isMapLobby=${status.isMapLobby}, mapID=${status.mapID}, gamemode=${status.gamemode})`
+      `updateStatus: (userID=${userID}, lobbyID=${status.lobbyID}, isMapLobby=${status.isMapLobby}, mapID=${status.mapID}, gamemode=${status.gamemode}, spectatingSteamID=${status.spectatingSteamID})`
     );
     return null;
   }
 
   /**
-   * Clear the client's lobby, after it has left one.
+   * Clear the client's status, after it has left its lobby while not on a map,
+   * or left the map while not in a lobby.
    */
-  async leaveLobby(client: AuthenticatedWebSocket): Promise<null> {
+  async clearStatus(client: AuthenticatedWebSocket): Promise<null> {
     const { userID } = client;
 
     if (!this.hasNewerLocalStatus(client)) {
@@ -113,7 +115,7 @@ export class LobbyService implements OnModuleInit {
     }
     await this.writeStatus(client, null, Ownership.ANY);
 
-    this.logger.debug(`leaveLobby: (userID=${userID})`);
+    this.logger.debug(`clearStatus: (userID=${userID})`);
     return null;
   }
 
@@ -133,7 +135,7 @@ export class LobbyService implements OnModuleInit {
     } catch (error) {
       // Nothing awaits this, and the TTL reaps the entry regardless.
       this.logger.error(
-        `handleDisconnect: failed to clear lobby status (userID=${userID})`,
+        `handleDisconnect: failed to clear player status (userID=${userID})`,
         error
       );
     }
@@ -200,18 +202,49 @@ export class LobbyService implements OnModuleInit {
   //#region Queries
 
   /**
-   * The lobby a user is currently in, if they're connected and in one.
+   * The lobby and map a user is currently in, if they're connected and in
+   * either.
    */
-  async getStatus(userID: number): Promise<LobbyStatusDto | null> {
-    const stored = await this.valkey.hgetall(userKey(userID));
-    if (!stored?.lobbyID) return null;
+  async getStatus(userID: number): Promise<PlayerStatusDto | null> {
+    return parseStoredStatus(await this.valkey.hgetall(userKey(userID)));
+  }
 
-    return {
-      lobbyID: stored.lobbyID,
-      isMapLobby: stored.isMapLobby === '1',
-      mapID: stored.mapID ? Number(stored.mapID) : undefined,
-      gamemode: stored.gamemode ? Number(stored.gamemode) : undefined
-    };
+  /**
+   * Statuses of every connected user in a lobby.
+   */
+  async getLobbyMemberStatuses(
+    lobbyID: string
+  ): Promise<{ userID: number; status: PlayerStatusDto }[]> {
+    const members = await this.getLobbyMembers(lobbyID);
+    if (members.length === 0) return [];
+
+    const pipeline = this.valkey.pipeline();
+    for (const userID of members) {
+      pipeline.hgetall(userKey(userID));
+    }
+    const results = await pipeline.exec();
+
+    return members.flatMap((userID, i) => {
+      const [error, stored] = results[i];
+      const status = error
+        ? null
+        : parseStoredStatus(stored as Record<string, string>);
+      // Left between the two reads
+      return status?.lobbyID === lobbyID ? [{ userID, status }] : [];
+    });
+  }
+
+  /**
+   * IDs of every connected user on a map in a gamemode, whether in a lobby or
+   * not.
+   */
+  async getMapPlayers(gamemode: Gamemode, mapID: number): Promise<number[]> {
+    const players = await this.valkey.zrangebyscore(
+      onMapKey(gamemode, mapID),
+      `(${Date.now()}`,
+      '+inf'
+    );
+    return players.map(Number);
   }
 
   /**
@@ -263,10 +296,10 @@ export class LobbyService implements OnModuleInit {
    */
   private async writeStatus(
     client: Connection & { userID: number },
-    status: LobbyStatusDto | null,
+    status: PlayerStatusDto | null,
     ownership: Ownership
   ): Promise<boolean> {
-    const result = await this.valkey.writeLobbyStatus(
+    const result = await this.valkey.writePlayerStatus(
       ...writeStatusArgs(client.userID, client, status, ownership)
     );
     return result === 1;
@@ -294,7 +327,7 @@ export class LobbyService implements OnModuleInit {
 
     const pipeline = this.valkey.pipeline();
     for (const [userID, { connectionID, connectedAt, status }] of entries) {
-      pipeline.writeLobbyStatus(
+      pipeline.writePlayerStatus(
         ...writeStatusArgs(
           userID,
           { connectionID, connectedAt },
@@ -347,7 +380,7 @@ enum Ownership {
 type Connection = Pick<AuthenticatedWebSocket, 'connectionID' | 'connectedAt'>;
 
 interface LocalStatus extends Connection {
-  status: LobbyStatusDto;
+  status: PlayerStatusDto;
 }
 
 //#region Valkey Keys
@@ -372,19 +405,24 @@ const MAP_COUNTS_CACHE_MS = 5000;
 // sorted set members can't expire individually.
 
 /** Sorted set of user IDs in a lobby. */
-const LOBBY_MEMBERS_PREFIX = 'lobby:members:';
+const LOBBY_MEMBERS_PREFIX = 'playerstatus:members:';
 /** Sorted set of user IDs in a map's lobbies, suffixed `<gamemode>:<mapID>`. */
-const MAP_MEMBERS_PREFIX = 'lobby:map:';
+const MAP_MEMBERS_PREFIX = 'playerstatus:map:';
 /** Sorted set of map IDs with anyone in their lobbies, suffixed `<gamemode>`. */
-const ACTIVE_MAPS_PREFIX = 'lobby:maps:';
+const ACTIVE_MAPS_PREFIX = 'playerstatus:maps:';
+/**
+ * Sorted set of user IDs on a map, in any lobby or none, suffixed
+ * `<gamemode>:<mapID>`.
+ */
+const ON_MAP_PREFIX = 'playerstatus:onmap:';
 
 /**
- * Hash of the user's lobby status, plus the connection that owns it. Outlives
+ * Hash of the user's status, plus the connection that owns it. Outlives
  * the status itself, with only the owner left, as described on
- * {@link LobbyService}.
+ * {@link PlayerStatusService}.
  */
 function userKey(userID: number): string {
-  return `lobby:user:${userID}`;
+  return `playerstatus:user:${userID}`;
 }
 
 function lobbyMembersKey(lobbyID: string): string {
@@ -399,10 +437,28 @@ function activeMapsKey(gamemode: Gamemode): string {
   return ACTIVE_MAPS_PREFIX + gamemode;
 }
 
+function onMapKey(gamemode: Gamemode, mapID: number | string): string {
+  return `${ON_MAP_PREFIX}${gamemode}:${mapID}`;
+}
+
+function parseStoredStatus(
+  stored: Record<string, string> | null
+): PlayerStatusDto | null {
+  if (!stored?.lobbyID && !stored?.mapID) return null;
+
+  return {
+    lobbyID: stored.lobbyID || undefined,
+    isMapLobby: stored.isMapLobby === '1',
+    mapID: stored.mapID ? Number(stored.mapID) : undefined,
+    gamemode: stored.gamemode ? Number(stored.gamemode) : undefined,
+    spectatingSteamID: stored.spectatingSteamID || undefined
+  };
+}
+
 function writeStatusArgs(
   userID: number,
   { connectionID, connectedAt }: Connection,
-  status: LobbyStatusDto | null,
+  status: PlayerStatusDto | null,
   ownership: Ownership
 ): [string, ...(string | number)[]] {
   const now = Date.now();
@@ -416,6 +472,7 @@ function writeStatusArgs(
     status?.isMapLobby ? 1 : 0,
     status?.mapID ?? '',
     status?.gamemode ?? '',
+    status?.spectatingSteamID ?? '',
     now + STATUS_TTL_SECONDS * 1000,
     STATUS_TTL_SECONDS,
     now
@@ -425,8 +482,10 @@ function writeStatusArgs(
 /**
  * KEYS[1]: user key
  * ARGV: userID, connectionID, connectedAt (ms), ownership (see Ownership),
- *       lobbyID ('' to clear), isMapLobby (1/0), mapID (or ''), gamemode (or ''),
- *       expiresAt (ms), ttl (s), now (ms)
+ *       lobbyID (or ''), isMapLobby (1/0), mapID (or ''), gamemode (or ''),
+ *       spectatingSteamID (or ''), expiresAt (ms), ttl (s), now (ms)
+ *
+ * Clears the status if both lobbyID and mapID are ''.
  *
  * Connections are ordered by connectedAt, then connectionID, as in
  * isNewerConnection.
@@ -442,7 +501,8 @@ const WRITE_STATUS_SCRIPT = `
 local userKey = KEYS[1]
 local userID, connectionID, connectedAt, ownership = ARGV[1], ARGV[2], ARGV[3], ARGV[4]
 local lobbyID, isMapLobby, mapID, gamemode = ARGV[5], ARGV[6], ARGV[7], ARGV[8]
-local expiresAt, ttl, now = ARGV[9], ARGV[10], ARGV[11]
+local spectatingSteamID = ARGV[9]
+local expiresAt, ttl, now = ARGV[10], ARGV[11], ARGV[12]
 
 local old = redis.call('HMGET', userKey, 'connectionID', 'connectedAt', 'lobbyID', 'isMapLobby', 'mapID', 'gamemode')
 local owner = old[1]
@@ -465,27 +525,45 @@ end
 if old[3] then
   redis.call('ZREM', '${LOBBY_MEMBERS_PREFIX}' .. old[3], userID)
 end
-if old[4] == '1' and old[5] and old[6] then
-  redis.call('ZREM', '${MAP_MEMBERS_PREFIX}' .. old[6] .. ':' .. old[5], userID)
+if old[5] and old[6] then
+  redis.call('ZREM', '${ON_MAP_PREFIX}' .. old[6] .. ':' .. old[5], userID)
+  if old[4] == '1' then
+    redis.call('ZREM', '${MAP_MEMBERS_PREFIX}' .. old[6] .. ':' .. old[5], userID)
+  end
 end
 
 redis.call('DEL', userKey)
 redis.call('HSET', userKey, 'connectionID', connectionID, 'connectedAt', connectedAt)
-if lobbyID == '' then
+if lobbyID == '' and mapID == '' then
   redis.call('EXPIRE', userKey, ttl)
   return 1
 end
 
-redis.call('HSET', userKey, 'lobbyID', lobbyID, 'isMapLobby', isMapLobby)
+redis.call('HSET', userKey, 'isMapLobby', isMapLobby)
+if lobbyID ~= '' then
+  redis.call('HSET', userKey, 'lobbyID', lobbyID)
+end
 if mapID ~= '' then
   redis.call('HSET', userKey, 'mapID', mapID, 'gamemode', gamemode)
 end
+if spectatingSteamID ~= '' then
+  redis.call('HSET', userKey, 'spectatingSteamID', spectatingSteamID)
+end
 redis.call('EXPIRE', userKey, ttl)
 
-local membersKey = '${LOBBY_MEMBERS_PREFIX}' .. lobbyID
-redis.call('ZADD', membersKey, expiresAt, userID)
-redis.call('ZREMRANGEBYSCORE', membersKey, '-inf', now)
-redis.call('EXPIRE', membersKey, ttl)
+if lobbyID ~= '' then
+  local membersKey = '${LOBBY_MEMBERS_PREFIX}' .. lobbyID
+  redis.call('ZADD', membersKey, expiresAt, userID)
+  redis.call('ZREMRANGEBYSCORE', membersKey, '-inf', now)
+  redis.call('EXPIRE', membersKey, ttl)
+end
+
+if mapID ~= '' then
+  local onMapKey = '${ON_MAP_PREFIX}' .. gamemode .. ':' .. mapID
+  redis.call('ZADD', onMapKey, expiresAt, userID)
+  redis.call('ZREMRANGEBYSCORE', onMapKey, '-inf', now)
+  redis.call('EXPIRE', onMapKey, ttl)
+end
 
 if isMapLobby == '1' and mapID ~= '' then
   local mapKey = '${MAP_MEMBERS_PREFIX}' .. gamemode .. ':' .. mapID
@@ -506,8 +584,8 @@ return 1
 
 declare module 'iovalkey' {
   interface RedisCommander<Context extends ClientContext> {
-    /** {@link WRITE_STATUS_SCRIPT}, registered in {@link LobbyService.onModuleInit}. */
-    writeLobbyStatus(
+    /** {@link WRITE_STATUS_SCRIPT}, registered in {@link PlayerStatusService.onModuleInit}. */
+    writePlayerStatus(
       userKey: string,
       ...args: (string | number)[]
     ): Result<number, Context>;
