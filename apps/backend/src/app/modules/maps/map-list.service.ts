@@ -45,7 +45,7 @@ export class MapListService implements OnModuleInit {
   private readonly logger = new Logger('Map List Service');
 
   async onModuleInit(): Promise<void> {
-    // First worker takes responsibility for determing current versions and
+    // First worker takes responsibility for determining current versions and
     // scheduling updates.
     if (!isFirstWorker()) return;
 
@@ -101,6 +101,21 @@ export class MapListService implements OnModuleInit {
         }
       })
     );
+  }
+
+  /**
+   * Regenerate both map lists and the sitemap now, without waiting for the
+   * scheduled job. Scheduled updates are left pending, since they could be for
+   * changes made as this runs as in: admin manual updates; list starts
+   * regenerating; a map is changed; list regen finishes; map's changes aren't
+   * included).
+   */
+  async regenerateMapLists(): Promise<void> {
+    await Promise.all([
+      this.updateMapList(FlatMapList.APPROVED),
+      this.updateMapList(FlatMapList.SUBMISSION),
+      this.updateSitemap()
+    ]);
   }
 
   private async updateMapList(type: FlatMapList): Promise<void> {

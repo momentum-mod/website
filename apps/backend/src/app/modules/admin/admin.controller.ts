@@ -33,6 +33,7 @@ import { RolesGuard } from '../auth/roles.guard';
 import { NonGameAuthGuard } from '../auth/jwt/game.guard';
 import { LoggedInUser, Roles } from '../../decorators';
 import { MapsService } from '../maps/maps.service';
+import { MapListService } from '../maps/map-list.service';
 import { KillswitchService } from '../killswitch/killswitch.service';
 import { UsersService } from '../users/users.service';
 import {
@@ -82,6 +83,7 @@ export class AdminController {
   constructor(
     private readonly adminService: AdminService,
     private readonly mapsService: MapsService,
+    private readonly mapListService: MapListService,
     private readonly mapReviewService: MapReviewService,
     private readonly usersService: UsersService,
     private readonly adminActivityService: AdminActivityService,
@@ -259,6 +261,19 @@ export class AdminController {
     @LoggedInUser('id') userID: number
   ) {
     return this.mapsService.delete(mapID, userID, true);
+  }
+
+  @Post('/regenerate-map-list')
+  @Roles(RolesEnum.ADMIN, RolesEnum.MODERATOR)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Immediately regenerate the approved and submission map lists'
+  })
+  @ApiNoContentResponse({
+    description: 'The map lists were regenerated successfully'
+  })
+  regenerateMapList(): Promise<void> {
+    return this.mapListService.regenerateMapLists();
   }
 
   @Post('/delete-run')

@@ -43,6 +43,6 @@ import { ValkeyModule } from '../valkey/valkey.module';
     MapListService,
     MapDiscordNotifications
   ],
-  exports: [MapsService, MapDiscordNotifications]
+  exports: [MapsService, MapListService, MapDiscordNotifications]
 })
 export class MapsModule {}
