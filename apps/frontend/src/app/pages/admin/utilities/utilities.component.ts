@@ -1,6 +1,6 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { map } from 'rxjs';
+import { finalize, map } from 'rxjs';
 import {
   NonNullableFormBuilder,
   ReactiveFormsModule,
@@ -85,6 +85,8 @@ export class UtilitiesComponent implements OnInit {
     { initialValue: 0 }
   );
 
+  protected readonly regeneratingMapList = signal(false);
+
   ngOnInit() {
     this.adminService.getKillswitches().subscribe({
       next: (killswiches) => {
@@ -141,6 +143,26 @@ export class UtilitiesComponent implements OnInit {
             detail: httpError.error.message
           });
         }
+      });
+  }
+
+  regenerateMapList() {
+    this.regeneratingMapList.set(true);
+    this.adminService
+      .regenerateMapList()
+      .pipe(finalize(() => this.regeneratingMapList.set(false)))
+      .subscribe({
+        next: () =>
+          this.messageService.add({
+            severity: 'success',
+            summary: 'Successfully regenerated map list!'
+          }),
+        error: (httpError: HttpErrorResponse) =>
+          this.messageService.add({
+            severity: 'error',
+            summary: 'Failed to regenerate map list!',
+            detail: httpError.error.message
+          })
       });
   }
 
