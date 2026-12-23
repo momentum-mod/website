@@ -49,7 +49,10 @@ import { ValkeyService } from '../../valkey/valkey.service';
 import { RunFileStoreService } from '../../filestore/run-file-store.service';
 import { LeaderboardRunsDbService } from '../../runs/leaderboard-runs-db.service';
 import { PlayerStatusService } from '../../player-status/player-status.service';
-import { serializeWsMessage } from '../../websockets/websocket.service';
+import {
+  serializeWsMessage,
+  WebsocketService
+} from '../../websockets/websocket.service';
 
 @Injectable()
 export class RunSessionService {
@@ -58,6 +61,7 @@ export class RunSessionService {
   constructor(
     @Inject(EXTENDED_PRISMA_SERVICE) private readonly db: ExtendedPrismaService,
     private readonly playerStatus: PlayerStatusService,
+    private readonly wsService: WebsocketService,
     private readonly fileStoreService: RunFileStoreService,
     private readonly valkey: ValkeyService,
     private readonly xpSystems: XpSystemsService,
@@ -350,7 +354,11 @@ export class RunSessionService {
     // The first result is for the style the run was done in.
     const announcement = RunSessionService.serializeAnnouncement(results[0]);
     // Not awaited, and failures ignored, as the run is already saved.
-    void this.announceToLobby(userID, announcement).catch(() => {});
+    void this.announceRun(
+      processedRun,
+      results[0].isNewWorldRecord,
+      announcement
+    ).catch(() => {});
 
     return results;
   }
@@ -685,19 +693,33 @@ export class RunSessionService {
   }
 
   /**
-   * Send a submitted run to the other members of the player's lobby. Their
+   * Send a submitted run to the other members of the player's lobby, and main
+   * track WRs to everyone else playing the map in the same gamemode. Their
    * clients decide whether to display anything.
    */
-  private async announceToLobby(
-    userID: number,
+  private async announceRun(
+    { userID, gamemode, mapID, trackType }: ProcessedRun,
+    isWR: boolean,
     announcement: string
   ): Promise<void> {
-    const status = await this.playerStatus.getPlayerStatus(userID);
-    if (!status?.lobbyID) return;
+    const [lobbyMembers, mapPlayers] = await Promise.all([
+      this.playerStatus
+        .getPlayerStatus(userID)
+        .then((status) =>
+          status?.lobbyID
+            ? this.playerStatus.getLobbyMembers(status.lobbyID)
+            : []
+        ),
+      isWR && trackType === TrackType.MAIN
+        ? this.playerStatus.getMapPlayers(gamemode, mapID)
+        : []
+    ]);
 
-    await this.playerStatus.broadcastToLobby(status.lobbyID, announcement, {
-      excludeUserID: userID
-    });
+    const recipients = new Set([...lobbyMembers, ...mapPlayers]);
+    recipients.delete(userID);
+    if (recipients.size > 0) {
+      this.wsService.broadcastToUsers([...recipients], announcement);
+    }
   }
 
   /**

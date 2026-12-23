@@ -23,8 +23,8 @@ import {
   wsUrl
 } from './support/e2e-environment';
 
-// E2E tests for announce.runsubmission, sent to the runner's lobby over the game
-// WebSocket when they submit a run.
+// E2E tests for announce.runsubmission, sent over the game WebSocket when a
+// player submits a run: to their lobby, and for main track WRs, to their map.
 describe('Run announcements', () => {
   registerE2ETestFile();
 
@@ -89,6 +89,8 @@ describe('Run announcements', () => {
   }
 
   const inLobby = (lobbyID: string) => ({ lobbyID, isMapLobby: false });
+
+  const onMap = (gamemode = Gamemode.AHOP) => ({ mapID: map.id, gamemode });
 
   const testerProps = (
     overrides: Partial<RunTesterProps> = {}
@@ -181,11 +183,6 @@ describe('Run announcements', () => {
     });
     const noMap = await connect(inLobby(LOBBY_A));
     const otherLobby = await connect(inLobby(LOBBY_B));
-    const onMapNoLobby = await connect({
-      isMapLobby: false,
-      mapID: map.id,
-      gamemode: Gamemode.AHOP
-    });
 
     const res = await submitRun();
 
@@ -198,14 +195,7 @@ describe('Run announcements', () => {
     for (const client of [sameMap, otherMap, noMap]) {
       assert.deepEqual(await expectAnnouncement(client), run);
     }
-    await expectNothing(
-      runnerClient,
-      sameMap,
-      otherMap,
-      noMap,
-      otherLobby,
-      onMapNoLobby
-    );
+    await expectNothing(runnerClient, sameMap, otherMap, noMap, otherLobby);
   });
 
   it("should identify the runner on a player's first completion", async () => {
@@ -255,15 +245,71 @@ describe('Run announcements', () => {
     await expectNothing(member);
   });
 
-  it('should send nothing if the runner is not in a lobby', async () => {
-    await connect(
-      { isMapLobby: false, mapID: map.id, gamemode: Gamemode.AHOP },
+  it('should send a main track WR once to everyone on the map in the same gamemode', async () => {
+    const runnerClient = await connect(
+      { ...inLobby(LOBBY_A), ...onMap() },
       runnerToken
     );
-    const member = await connect(inLobby(LOBBY_A));
+    const sameLobby = await connect({ ...inLobby(LOBBY_A), ...onMap() });
+    const otherLobby = await connect({ ...inLobby(LOBBY_B), ...onMap() });
+    const noLobby = await connect({ isMapLobby: false, ...onMap() });
+    const otherGamemode = await connect({
+      isMapLobby: false,
+      ...onMap(Gamemode.BHOP)
+    });
+    const otherMap = await connect({
+      isMapLobby: false,
+      mapID: OTHER_MAP_ID,
+      gamemode: Gamemode.AHOP
+    });
 
     await submitRun();
 
-    await expectNothing(member);
+    for (const client of [sameLobby, otherLobby, noLobby]) {
+      const run = await expectAnnouncement(client);
+      assert.equal(run.isNewWorldRecord, true);
+    }
+    await expectNothing(
+      runnerClient,
+      sameLobby,
+      otherLobby,
+      noLobby,
+      otherGamemode,
+      otherMap
+    );
+  });
+
+  it('should send a WR to the map if the runner is not in a lobby', async () => {
+    await connect({ isMapLobby: false, ...onMap() }, runnerToken);
+    const samePlace = await connect({ isMapLobby: false, ...onMap() });
+    const elsewhere = await connect(inLobby(LOBBY_A));
+
+    await submitRun();
+
+    const run = await expectAnnouncement(samePlace);
+    assert.equal(run.isNewWorldRecord, true);
+    await expectNothing(elsewhere);
+  });
+
+  it("should not send PBs that aren't WRs to the map", async () => {
+    const other = await db.createUser();
+    await createRun(other.id, 0.001);
+    await connect({ isMapLobby: false, ...onMap() }, runnerToken);
+    const samePlace = await connect({ isMapLobby: false, ...onMap() });
+
+    const res = await submitRun();
+
+    assert.equal(res.json()[0].isNewPersonalBest, true);
+    await expectNothing(samePlace);
+  });
+
+  it('should not send WRs on other tracks to the map', async () => {
+    await connect({ isMapLobby: false, ...onMap() }, runnerToken);
+    const samePlace = await connect({ isMapLobby: false, ...onMap() });
+
+    const res = await submitRun({ trackType: TrackType.STAGE });
+
+    assert.equal(res.json()[0].isNewWorldRecord, true);
+    await expectNothing(samePlace);
   });
 });

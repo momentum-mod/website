@@ -9,6 +9,7 @@ import { KillswitchModule } from '../killswitch/killswitch.module';
 import { ValkeyModule } from '../valkey/valkey.module';
 import { RunsModule } from '../runs/runs.module';
 import { PlayerStatusModule } from '../player-status/player-status.module';
+import { WebsocketsModule } from '../websockets/websockets.module';
 
 @Module({
   imports: [
@@ -19,7 +20,8 @@ import { PlayerStatusModule } from '../player-status/player-status.module';
     forwardRef(() => MapsModule),
     KillswitchModule,
     forwardRef(() => RunsModule),
-    PlayerStatusModule
+    PlayerStatusModule,
+    WebsocketsModule
   ],
   controllers: [SessionController],
   providers: [RunSessionService],
