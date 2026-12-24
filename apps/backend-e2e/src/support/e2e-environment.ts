@@ -233,7 +233,11 @@ export function registerE2ETestFile(): void {
       await env.app.get(MapListService)['updateVersionsFromFileStore']();
     } finally {
       if (process.env['MOMENTUM_E2E_TEST_FILES'] === undefined) {
-        await closeSharedE2ETestEnvironment();
+        try {
+          await closeSharedE2ETestEnvironment();
+        } finally {
+          await stopDb();
+        }
       }
     }
   });
