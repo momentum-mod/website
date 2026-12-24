@@ -7,12 +7,13 @@ import {
 } from '@nestjs/common';
 import * as Sentry from '@sentry/nestjs';
 import type { Writable } from 'type-fest';
-import { LeaderboardRun, User } from '@momentum/db';
+import { LeaderboardRun, MMap, User } from '@momentum/db';
 import {
   ActivityType,
   CompatibleStyles,
   GamemodeStyles,
   KillswitchType,
+  MapStatuses,
   runPath,
   RunValidationError,
   RunValidationErrorType,
@@ -351,7 +352,7 @@ export class RunSessionService {
       )
     );
 
-    const announcement = RunSessionService.serializeAnnouncement(results);
+    const announcement = RunSessionService.serializeAnnouncement(results, map);
     // Not awaited, and failures ignored, as the run is already saved.
     void this.announceRun(
       processedRun,
@@ -673,7 +674,7 @@ export class RunSessionService {
       newPB,
       lastPB: existingRun,
       isWR,
-      worldRecord: isWR ? newPB : existingWorldRecord
+      worldRecord: existingWorldRecord
     };
   }
 
@@ -725,18 +726,28 @@ export class RunSessionService {
    * Serialize a run's results without their splits, which are by far the largest
    * part of them and aren't used by announcements.
    */
-  private static serializeAnnouncement(results: CompletedRunDto[]): string {
+  private static serializeAnnouncement(
+    results: CompletedRunDto[],
+    map: MMap
+  ): string {
     const runs: Writable<LeaderboardRunDto>[] = results
       .flatMap((r) => [r.newPersonalBest, r.lastPersonalBest, r.worldRecord])
       .filter(Boolean);
     const splits = runs.map((r) => r.splits);
+
+    // Not every player has access to private maps
+    const mapName = MapStatuses.PRIVATE.includes(map.status)
+      ? undefined
+      : map.name;
 
     // Put back afterwards, as the same objects are sent to the player who
     // submitted the run.
     for (const r of runs) r.splits = undefined;
     const message = serializeWsMessage({
       event: 'announce.runsubmission',
-      data: results
+      data: results.map((run) =>
+        Object.assign(new CompletedRunDto(), run, { mapName })
+      )
     });
     for (const [i, r] of runs.entries()) r.splits = splits[i];
 

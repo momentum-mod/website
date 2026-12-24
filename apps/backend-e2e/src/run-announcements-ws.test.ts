@@ -10,6 +10,7 @@ import {
   Gamemode,
   LeaderboardType,
   MapStatus,
+  MapTestInviteState,
   Style,
   TrackType
 } from '@momentum/constants';
@@ -189,9 +190,9 @@ describe('Run announcements', () => {
     // Only the runner is sent splits
     const results = res.json();
     assert.ok(results[0].newPersonalBest.splits);
-    assert.ok(results[0].worldRecord.splits);
     delete results[0].newPersonalBest.splits;
-    delete results[0].worldRecord.splits;
+    assert.equal(results[0].mapName, undefined);
+    results[0].mapName = map.name;
     for (const client of [sameMap, otherMap, noMap]) {
       assert.deepEqual(await expectAnnouncement(client), results);
     }
@@ -214,6 +215,50 @@ describe('Run announcements', () => {
     assert.equal(run.newPersonalBest.rank, 2);
     assert.equal(run.newPersonalBest.user.steamID, runner.steamID.toString());
     assert.equal(run.newPersonalBest.user.alias, runner.alias);
+  });
+
+  it('should send the WR that was beaten', async () => {
+    const other = await db.createUser();
+    await createRun(other.id, 100);
+    await connect(inLobby(LOBBY_A), runnerToken);
+    const member = await connect(inLobby(LOBBY_A));
+
+    await submitRun();
+
+    const [run] = await expectAnnouncement(member);
+    assert.equal(run.isNewWorldRecord, true);
+    assert.equal(run.worldRecord.time, 100);
+    assert.equal(run.worldRecord.userID, other.id);
+  });
+
+  it('should not send the name of a private map', async () => {
+    await prisma.mMap.update({
+      where: { id: map.id },
+      data: { status: MapStatus.PRIVATE_TESTING }
+    });
+    await prisma.mapTestInvite.create({
+      data: {
+        mapID: map.id,
+        userID: runner.id,
+        state: MapTestInviteState.ACCEPTED
+      }
+    });
+    await connect(inLobby(LOBBY_A), runnerToken);
+    const member = await connect(inLobby(LOBBY_A));
+
+    try {
+      await submitRun();
+    } finally {
+      await prisma.mapTestInvite.deleteMany();
+      await prisma.mMap.update({
+        where: { id: map.id },
+        data: { status: MapStatus.APPROVED }
+      });
+    }
+
+    const [run] = await expectAnnouncement(member);
+    assert.equal(run.newPersonalBest.mapID, map.id);
+    assert.equal(run.mapName, undefined);
   });
 
   it("should send runs that aren't PBs", async () => {
@@ -247,10 +292,10 @@ describe('Run announcements', () => {
     for (const client of [member, onMapNoLobby]) {
       const results = await expectAnnouncement(client);
       assert.deepEqual(
-        results.map((r) => [r.style, r.isNewWorldRecord]),
+        results.map((r) => [r.style, r.isNewWorldRecord, r.mapName]),
         [
-          [Style.W_ONLY, false],
-          [Style.NORMAL, true]
+          [Style.W_ONLY, false, map.name],
+          [Style.NORMAL, true, map.name]
         ]
       );
       assert.ok(!JSON.stringify(results).includes('splits'));

@@ -677,6 +677,7 @@ export interface CompletedRun {
   lastPersonalBest?: LeaderboardRun;
   worldRecord?: LeaderboardRun;
   totalRuns: number;
+  mapName?: string;
 }
 
 //#endregion
