@@ -5,5 +5,5 @@
     "module": "commonjs",
     "types": ["node"]
   },
-  "include": ["run-tests.ts", "src/**/*.ts"]
+  "include": ["run-tests.ts", "src/**/*.ts", "../backend/src/**/*.d.ts"]
 }

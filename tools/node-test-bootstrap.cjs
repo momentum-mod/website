@@ -59,6 +59,7 @@ if (testFiles.length === 0) {
 
   if (isBackend || isBackendE2E) {
     require('reflect-metadata');
+    require('./register-lua.cjs');
   }
 
   if (isBackend) {

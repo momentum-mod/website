@@ -8,5 +8,5 @@
     "esModuleInterop": true,
     "ignoreDeprecations": "6.0"
   },
-  "include": ["src/**/*.ts"]
+  "include": ["src/**/*.ts", "../apps/backend/src/**/*.d.ts"]
 }

@@ -292,6 +292,16 @@ describe('WebsocketService', () => {
       assert.ok(wasCalledWith(second.send, expected));
     });
 
+    it('should send an already serialized message as is', () => {
+      const worker = new WebsocketService();
+      const client = socket('a', 1000);
+      worker.addClient(1, client);
+
+      worker.broadcastToAll('{"event":"test"}');
+
+      assert.ok(wasCalledWith(client.send, '{"event":"test"}'));
+    });
+
     it('should skip connections that are not open', () => {
       const worker = new WebsocketService();
       const open = socket('a', 1000);
@@ -369,14 +379,14 @@ describe('WebsocketService', () => {
         assert.equal(send.mock.callCount(), 2);
         assert.deepEqual(send.mock.calls[0].arguments[0], {
           type: ClusterMessageType.PubSub,
-          payload: { key: 'ws_broadcast_all', message: { event: 'all' } }
+          payload: { key: 'ws_broadcast_all', message: '{"event":"all"}' }
         });
         assert.deepEqual(send.mock.calls[1].arguments[0], {
           type: ClusterMessageType.PubSub,
           payload: {
             key: 'ws_broadcast_users',
             userIDs: [1],
-            message: { event: 'users' }
+            message: '{"event":"users"}'
           }
         });
       });
@@ -390,7 +400,7 @@ describe('WebsocketService', () => {
 
         worker['deliver']({ key: 'ws_broadcast_all', message: 'hi' });
 
-        assert.ok(wasCalledWith(client.send, JSON.stringify('hi')));
+        assert.ok(wasCalledWith(client.send, 'hi'));
       });
     });
   });
@@ -416,7 +426,7 @@ describe('WebsocketService', () => {
         payload: { key: 'ws_broadcast_users', userIDs: [1], message: 'hi' }
       });
 
-      assert.ok(wasCalledWith(client.send, JSON.stringify('hi')));
+      assert.ok(wasCalledWith(client.send, 'hi'));
     });
 
     it('should apply connection announcements from the primary', () => {

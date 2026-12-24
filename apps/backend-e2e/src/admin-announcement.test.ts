@@ -1,10 +1,12 @@
 import { after, afterEach, before, describe, it } from 'node:test';
 import * as assert from 'node:assert/strict';
-import { NotificationType, Role } from '@momentum/constants';
+import { WebsocketTestClient } from '@momentum/test-utils';
+import { AnnouncementType, NotificationType, Role } from '@momentum/constants';
 import {
   prisma,
   req,
   db,
+  wsUrl,
   registerE2ETestFile
 } from './support/e2e-environment';
 
@@ -51,6 +53,83 @@ describe('Admin', () => {
           })
         ]);
         assert.equal(notificationsCount, userCount);
+      });
+
+      describe('temporary', () => {
+        let openClients: WebsocketTestClient[];
+
+        before(async () => {
+          const tokens = await Promise.all([
+            db.createAndLoginGameUser().then(([, token]) => token),
+            db.createAndLoginGameUser().then(([, token]) => token)
+          ]);
+          openClients = await Promise.all(
+            tokens.map((token) => WebsocketTestClient.connect(wsUrl, token))
+          );
+        });
+
+        after(async () => {
+          await Promise.all(openClients.map((c) => c.close()));
+        });
+
+        it('should send the announcement to every connected game client', async () => {
+          await req.post({
+            url: 'admin/announcement',
+            status: 201,
+            body: {
+              message: 'Servers restarting in 5 minutes',
+              temporary: true,
+              type: AnnouncementType.WARNING
+            },
+            token: adminToken
+          });
+
+          for (const client of openClients) {
+            assert.deepEqual(await client.next(), {
+              event: 'announcement',
+              data: {
+                message: 'Servers restarting in 5 minutes',
+                type: AnnouncementType.WARNING
+              }
+            });
+          }
+          assert.equal(await prisma.notification.count(), 0);
+        });
+
+        it('should default to INFO', async () => {
+          await req.post({
+            url: 'admin/announcement',
+            status: 201,
+            body: { message: 'Hello', temporary: true },
+            token: adminToken
+          });
+
+          for (const client of openClients) {
+            assert.deepEqual(await client.next(), {
+              event: 'announcement',
+              data: { message: 'Hello', type: AnnouncementType.INFO }
+            });
+          }
+        });
+
+        it('should 400 for an invalid type', async () => {
+          await req.post({
+            url: 'admin/announcement',
+            status: 400,
+            body: { message: 'Hello', temporary: true, type: 4 },
+            token: adminToken
+          });
+        });
+      });
+
+      it('should 400 if type is given for a non-temporary announcement', async () => {
+        await req.post({
+          url: 'admin/announcement',
+          status: 400,
+          body: { message: 'Hello', type: AnnouncementType.ERROR },
+          token: adminToken
+        });
+        assert.equal(await prisma.notification.count(), 0);
       });
 
       it('should 403 for moderators', async () => {
