@@ -163,6 +163,10 @@ export class AdminService {
     );
   }
 
+  regenerateMapList(): Observable<void> {
+    return this.http.post('admin/regenerate-map-list');
+  }
+
   getKillswitches(): Observable<Killswitches> {
     return this.http.get('admin/killswitch');
   }

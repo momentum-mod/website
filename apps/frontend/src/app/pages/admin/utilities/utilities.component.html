@@ -23,6 +23,12 @@
       <button class="btn btn-blue" type="submit" [disabled]="messageInvalid()">Submit</button>
     </form>
 
+    <div>
+      <h4>Regenerate Map List</h4>
+      <p class="my-2">Update the approved and submission map lists now, instead of waiting for the next scheduled update.</p>
+      <button class="btn btn-blue" type="button" [disabled]="regeneratingMapList()" (click)="regenerateMapList()">Regenerate</button>
+    </div>
+
     <form (ngSubmit)="showKillswitchesVerifyDialog()" [formGroup]="killswitchForm">
       <h4>Killswiches</h4>
       <ul class="list-unstyled my-2 whitespace-nowrap">
