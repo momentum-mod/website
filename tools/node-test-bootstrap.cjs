@@ -48,7 +48,7 @@ if (testFiles.length === 0) {
   const isFrontend = relativeTestPath.startsWith('apps/frontend/');
 
   process.env.TS_NODE_PROJECT = specConfigs[0];
-  if (isBackendE2E) {
+  if (isBackendE2E || isFrontend) {
     process.env.TS_NODE_TRANSPILE_ONLY = 'true';
   } else {
     delete process.env.TS_NODE_TRANSPILE_ONLY;
