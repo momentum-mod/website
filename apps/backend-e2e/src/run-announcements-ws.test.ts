@@ -125,14 +125,14 @@ describe('Run announcements', () => {
   async function createRun(
     userID: number,
     time: number,
-    trackType = TrackType.MAIN
+    { gamemode = Gamemode.AHOP, style = Style.NORMAL } = {}
   ) {
     const lb = {
       mapID: map.id,
-      gamemode: Gamemode.AHOP,
-      trackType,
+      gamemode,
+      trackType: TrackType.MAIN,
       trackNum: 1,
-      style: Style.NORMAL
+      style
     };
     await prisma.leaderboardRun.create({
       data: {
@@ -187,13 +187,13 @@ describe('Run announcements', () => {
     const res = await submitRun();
 
     // Only the runner is sent splits
-    const [run] = res.json();
-    assert.ok(run.newPersonalBest.splits);
-    assert.ok(run.worldRecord.splits);
-    delete run.newPersonalBest.splits;
-    delete run.worldRecord.splits;
+    const results = res.json();
+    assert.ok(results[0].newPersonalBest.splits);
+    assert.ok(results[0].worldRecord.splits);
+    delete results[0].newPersonalBest.splits;
+    delete results[0].worldRecord.splits;
     for (const client of [sameMap, otherMap, noMap]) {
-      assert.deepEqual(await expectAnnouncement(client), run);
+      assert.deepEqual(await expectAnnouncement(client), results);
     }
     await expectNothing(runnerClient, sameMap, otherMap, noMap, otherLobby);
   });
@@ -206,7 +206,7 @@ describe('Run announcements', () => {
 
     await submitRun();
 
-    const run = await expectAnnouncement(member);
+    const [run] = await expectAnnouncement(member);
     assert.equal(run.isNewWorldRecord, false);
     assert.equal(run.isNewPersonalBest, true);
     assert.equal(run.lastPersonalBest, undefined);
@@ -223,26 +223,39 @@ describe('Run announcements', () => {
 
     await submitRun();
 
-    const run = await expectAnnouncement(member);
+    const [run] = await expectAnnouncement(member);
     assert.equal(run.isNewPersonalBest, false);
     assert.equal(run.newPersonalBest, undefined);
     assert.equal(run.lastPersonalBest.time, 0.001);
     assert.equal(run.lastPersonalBest.user.steamID, runner.steamID.toString());
   });
 
-  it('should only send the style the run was done in', async () => {
+  it('should send the results for every style a run counts for', async () => {
+    const wOnly = { gamemode: Gamemode.BHOP, style: Style.W_ONLY };
+    const other = await db.createUser();
+    await createRun(other.id, 0.001, wOnly);
     await connect(inLobby(LOBBY_A), runnerToken);
     const member = await connect(inLobby(LOBBY_A));
-
-    const res = await submitRun({
-      gamemode: Gamemode.BHOP,
-      style: Style.W_ONLY
+    const onMapNoLobby = await connect({
+      isMapLobby: false,
+      ...onMap(Gamemode.BHOP)
     });
 
-    const run = await expectAnnouncement(member);
-    assert.ok(res.json().length > 1);
-    assert.equal(run.style, Style.W_ONLY);
-    await expectNothing(member);
+    await submitRun(wOnly);
+
+    // Only the Normal result is a WR, which is enough to tell the map
+    for (const client of [member, onMapNoLobby]) {
+      const results = await expectAnnouncement(client);
+      assert.deepEqual(
+        results.map((r) => [r.style, r.isNewWorldRecord]),
+        [
+          [Style.W_ONLY, false],
+          [Style.NORMAL, true]
+        ]
+      );
+      assert.ok(!JSON.stringify(results).includes('splits'));
+    }
+    await expectNothing(member, onMapNoLobby);
   });
 
   it('should send a main track WR once to everyone on the map in the same gamemode', async () => {
@@ -266,7 +279,7 @@ describe('Run announcements', () => {
     await submitRun();
 
     for (const client of [sameLobby, otherLobby, noLobby]) {
-      const run = await expectAnnouncement(client);
+      const [run] = await expectAnnouncement(client);
       assert.equal(run.isNewWorldRecord, true);
     }
     await expectNothing(
@@ -286,7 +299,7 @@ describe('Run announcements', () => {
 
     await submitRun();
 
-    const run = await expectAnnouncement(samePlace);
+    const [run] = await expectAnnouncement(samePlace);
     assert.equal(run.isNewWorldRecord, true);
     await expectNothing(elsewhere);
   });

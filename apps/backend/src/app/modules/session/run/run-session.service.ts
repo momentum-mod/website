@@ -351,12 +351,11 @@ export class RunSessionService {
       )
     );
 
-    // The first result is for the style the run was done in.
-    const announcement = RunSessionService.serializeAnnouncement(results[0]);
+    const announcement = RunSessionService.serializeAnnouncement(results);
     // Not awaited, and failures ignored, as the run is already saved.
     void this.announceRun(
       processedRun,
-      results[0].isNewWorldRecord,
+      results.some(({ isNewWorldRecord }) => isNewWorldRecord),
       announcement
     ).catch(() => {});
 
@@ -723,15 +722,13 @@ export class RunSessionService {
   }
 
   /**
-   * Serialize a run without its splits, which are by far the largest part of it
-   * and aren't used by announcements.
+   * Serialize a run's results without their splits, which are by far the largest
+   * part of them and aren't used by announcements.
    */
-  private static serializeAnnouncement(run: CompletedRunDto): string {
-    const runs: Writable<LeaderboardRunDto>[] = [
-      run.newPersonalBest,
-      run.lastPersonalBest,
-      run.worldRecord
-    ].filter(Boolean);
+  private static serializeAnnouncement(results: CompletedRunDto[]): string {
+    const runs: Writable<LeaderboardRunDto>[] = results
+      .flatMap((r) => [r.newPersonalBest, r.lastPersonalBest, r.worldRecord])
+      .filter(Boolean);
     const splits = runs.map((r) => r.splits);
 
     // Put back afterwards, as the same objects are sent to the player who
@@ -739,7 +736,7 @@ export class RunSessionService {
     for (const r of runs) r.splits = undefined;
     const message = serializeWsMessage({
       event: 'announce.runsubmission',
-      data: run
+      data: results
     });
     for (const [i, r] of runs.entries()) r.splits = splits[i];
 
