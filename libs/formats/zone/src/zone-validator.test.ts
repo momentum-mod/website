@@ -3,6 +3,7 @@ import { beforeEach, describe, it } from 'node:test';
 import {
   BonusTrack,
   MapZones,
+  Region,
   Segment,
   Vector2D,
   Zone
@@ -618,5 +619,93 @@ describe('validateZoneFile', () => {
 
       assert.doesNotThrow(() => validateZoneFile(input));
     });
+  });
+
+  describe('start states', () => {
+    let region: Region;
+
+    beforeEach(() => {
+      region = input.tracks.main.zones.segments[1].checkpoints[0].regions[0];
+    });
+
+    it('should not throw for a start state on a start zone region', () => {
+      region.startState = {
+        targetname: 'stage2',
+        weapons: ['weapon_momentum_df_knife', 'weapon_momentum_df_railgun'],
+        ammo: { rails: 3, rockets: -1 },
+        ammoLimit: 150,
+        health: 80,
+        armor: 0,
+        haste: -1,
+        slick: 0,
+        damageBoost: 12.5,
+        gravityScale: 0.5,
+        speedScale: 1.5
+      };
+
+      assert.doesNotThrow(() => validateZoneFile(input));
+    });
+
+    it('should not throw for an empty start state', () => {
+      region.startState = {};
+
+      assert.doesNotThrow(() => validateZoneFile(input));
+    });
+
+    it('should throw for a start state on a region that is not in a start zone', () => {
+      input.tracks.main.zones.segments[0].checkpoints[1].regions[0].startState =
+        { targetname: 'a' };
+
+      assert.throws(
+        () => validateZoneFile(input),
+        messageIncludes('must not have a start state')
+      );
+
+      input = structuredClone(ZonesStub);
+      input.tracks.main.zones.end.regions[0].startState = { targetname: 'a' };
+
+      assert.throws(
+        () => validateZoneFile(input),
+        messageIncludes('must not have a start state')
+      );
+    });
+
+    for (const [name, startState, message] of [
+      ['a start state that is not an object', [], 'must be an object'],
+      ['an empty targetname', { targetname: '' }, 'targetname'],
+      ['an unknown weapon', { weapons: ['weapon_bfg9000'] }, 'weapon names'],
+      [
+        'a repeated weapon',
+        { weapons: ['weapon_momentum_knife', 'weapon_momentum_knife'] },
+        'more than once'
+      ],
+      ['an unknown ammo type', { ammo: { arrows: 1 } }, 'unknown type arrows'],
+      ['an ammo count below -1', { ammo: { rockets: -2 } }, 'ammo rockets'],
+      ['a fractional ammo count', { ammo: { rockets: 1.5 } }, 'ammo rockets'],
+      ['an ammo limit below -1', { ammoLimit: -2 }, 'ammoLimit'],
+      ['no health', { health: 0 }, 'health'],
+      ['negative armor', { armor: -1 }, 'armor'],
+      ['a powerup time below -1', { haste: -2 }, 'haste'],
+      ['a powerup time between -1 and 0', { slick: -0.5 }, 'slick'],
+      [
+        'a powerup time that is not a number',
+        { damageBoost: '1' },
+        'damageBoost'
+      ],
+      ['no gravity', { gravityScale: 0 }, 'gravityScale'],
+      ['a negative speed scale', { speedScale: -1 }, 'speedScale']
+    ] as const) {
+      it(`should throw for ${name}`, () => {
+        region.startState = startState as any;
+
+        assert.throws(
+          () => validateZoneFile(input),
+          (error: Error) =>
+            error.message.startsWith(
+              'Track Main segment 2 start zone region 0 start state'
+            ) && error.message.includes(message)
+        );
+      });
+    }
   });
 });

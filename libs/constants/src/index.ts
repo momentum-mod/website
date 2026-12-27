@@ -23,6 +23,7 @@ export * from './enums/leaderboard-type.enum';
 export * from './enums/killswitch.enum';
 export * from './enums/map-tag.enum';
 export * from './enums/steam-game.enum';
+export * from './consts/zone-start-state.const';
 export * from './maps/gamemodes.map';
 export * from './maps/gamemode-styles.map';
 export * from './maps/map-credit-name.map';
