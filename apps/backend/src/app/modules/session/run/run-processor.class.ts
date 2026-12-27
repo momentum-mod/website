@@ -301,8 +301,11 @@ export class RunProcessor {
       this.reject(ErrorType.BAD_META, 'header.magic != REPLAY_MAGIC');
     }
 
-    if (header.formatVersion !== ReplayFile.REPLAY_VERSION) {
-      this.reject(ErrorType.BAD_META, 'header.version is outdated');
+    if (
+      header.formatVersion < ReplayFile.REPLAY_MIN_VERSION ||
+      header.formatVersion > ReplayFile.REPLAY_VERSION
+    ) {
+      this.reject(ErrorType.BAD_META, 'header.version is not supported');
     }
 
     if (

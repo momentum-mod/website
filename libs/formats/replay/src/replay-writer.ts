@@ -1,8 +1,9 @@
 ﻿import {
   REPLAY_HEADER_SIZE,
-  REPLAY_SPLITS_OFFSET,
+  REPLAY_HEADER_SIZE_V2,
   ReplayHeader
 } from './index';
+import { getRunSplitsOffset } from './replay-reader';
 import { RunSplits } from '@momentum/constants';
 
 /**
@@ -25,21 +26,29 @@ export function writeHeader(header: ReplayHeader, buffer: Buffer): void {
     buffer.writeUInt8(header.trackNum, 168);
     buffer.writeDoubleLE(header.runTime, 169);
     buffer.writeUInt8(header.style, 194);
+    if (header.formatVersion >= 3) {
+      buffer.writeUInt16LE(header.mapResetFrames.length, REPLAY_HEADER_SIZE_V2);
+      for (const [i, frame] of header.mapResetFrames.entries()) {
+        buffer.writeInt32LE(frame, REPLAY_HEADER_SIZE + i * 4);
+      }
+    }
   } catch (error) {
     throw new ReplayWriteError(error.code, error.message);
   }
 }
 
 /**
- * Write the JSON RunSplits section of a MomentumTV replay (.mtv).
+ * Write the JSON RunSplits section of a MomentumTV replay (.mtv). The buffer
+ * must already hold the header.
  * @throws {ReplayWriteError}
  */
 export function writeRunSplits(splits: RunSplits.Splits, buffer: Buffer): void {
   try {
     const splitsStr = JSON.stringify(splits);
-    buffer.writeInt32LE(splitsStr.length + 1, REPLAY_HEADER_SIZE);
-    buffer.write(splitsStr, REPLAY_SPLITS_OFFSET, splitsStr.length, 'utf8');
-    buffer.writeUInt8(0x00, REPLAY_SPLITS_OFFSET + splitsStr.length);
+    const offset = getRunSplitsOffset(buffer) + 4;
+    buffer.writeInt32LE(splitsStr.length + 1, offset - 4);
+    buffer.write(splitsStr, offset, splitsStr.length, 'utf8');
+    buffer.writeUInt8(0x00, offset + splitsStr.length);
   } catch (error) {
     throw new ReplayWriteError(error.code, error.message);
   }
