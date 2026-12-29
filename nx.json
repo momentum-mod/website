@@ -113,6 +113,7 @@
         "apps/backend-e2e/**/*",
         "apps/discord-bot-internal/**/*",
         "apps/frontend/**/*",
+        "apps/validation-worker/**/*",
         "libs/bitflags/**/*",
         "libs/constants/**/*",
         "libs/db/**/*",
