@@ -163,8 +163,8 @@ export interface Report {
   message: string;
   resolved: boolean;
   resolutionMessage?: string;
-  submitterID: number;
-  submitter: User;
+  submitterID: number | null;
+  submitter?: User;
   resolverID: number | null;
   resolver?: User;
   targetUser?: User;

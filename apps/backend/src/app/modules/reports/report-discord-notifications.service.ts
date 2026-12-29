@@ -112,6 +112,15 @@ export class ReportDiscordNotifications {
           ? `[${escapeMarkdown(map.name)}](${frontendUrl}/maps/${map.name})`
           : `Unknown map (ID ${id})`;
       }
+      case ReportType.RUN_VALIDATION_REPORT: {
+        const validation = await this.db.runValidation.findUnique({
+          where: { id },
+          include: { user: true, mmap: true }
+        });
+        return validation
+          ? `[${escapeMarkdown(validation.user.alias)}](${frontendUrl}/profile/${validation.userID}) on [${escapeMarkdown(validation.mmap.name)}](${frontendUrl}/maps/${validation.mmap.name})`
+          : `Unknown validation (ID ${id})`;
+      }
       default:
         return `ID ${id}`;
     }

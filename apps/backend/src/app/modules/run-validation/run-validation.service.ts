@@ -2,12 +2,16 @@ import {
   ConflictException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { MapVersion, Prisma } from '@momentum/db';
+import { MapVersion, Prisma, RunValidation } from '@momentum/db';
 import {
   bspPath,
+  MAX_REPORT_MESSAGE_LENGTH,
+  ReportCategory,
+  ReportType,
   RunValidationMode,
   RunValidationStatus,
   RunValidatorVerdict,
@@ -19,6 +23,7 @@ import { EXTENDED_PRISMA_SERVICE } from '../database/db.constants';
 import { ExtendedPrismaService } from '../database/prisma.extension';
 import { FileStoreService } from '../filestore/file-store.service';
 import { RunFileStoreService } from '../filestore/run-file-store.service';
+import { ReportDiscordNotifications } from '../reports/report-discord-notifications.service';
 import {
   ClaimRunValidationJobDto,
   DtoFactory,
@@ -37,10 +42,13 @@ const CLAIM_TRIES = 5;
 
 @Injectable()
 export class RunValidationService {
+  private readonly logger = new Logger('Run Validation');
+
   constructor(
     @Inject(EXTENDED_PRISMA_SERVICE) private readonly db: ExtendedPrismaService,
     private readonly fileStore: RunFileStoreService,
-    private readonly config: ConfigService
+    private readonly config: ConfigService,
+    private readonly discordNotifications: ReportDiscordNotifications
   ) {}
 
   /**
@@ -73,7 +81,7 @@ export class RunValidationService {
     const fileHash = FileStoreService.getHashForBuffer(file);
     await this.fileStore.storeFile(file, runValidationPath(fileHash));
 
-    await this.db.runValidation.create({
+    const validation = await this.db.runValidation.create({
       data: {
         userID: run.userID,
         mapID: run.mapID,
@@ -97,6 +105,8 @@ export class RunValidationService {
         pastRuns: { connect: pastRunIDs.map((id) => ({ id })) }
       }
     });
+
+    await this.review(validation);
   }
 
   /**
@@ -246,6 +256,11 @@ export class RunValidationService {
 
     if (count === 0)
       throw new ConflictException('Validation is held by another worker');
+
+    if (!retry)
+      await this.review(
+        await this.db.runValidation.findUnique({ where: { id } })
+      );
   }
 
   async getAll(
@@ -263,6 +278,96 @@ export class RunValidationService {
     });
 
     return new PagedResponseDto(RunValidationDto, dbResponse);
+  }
+
+  /**
+   * Keeps at most one open report per player and track, on the latest run that
+   * failed. Must not throw: the run or verdict it follows is already stored.
+   */
+  private async review(validation: RunValidation): Promise<void> {
+    if (
+      this.config.getOrThrow('runValidation.mode') !== RunValidationMode.REVIEW
+    )
+      return;
+
+    const failed =
+      validation.status === RunValidationStatus.INVALID ||
+      validation.status === RunValidationStatus.REFUSED;
+    if (!failed && validation.status !== RunValidationStatus.VALID) return;
+
+    try {
+      const others = await this.db.runValidation.findMany({
+        where: {
+          userID: validation.userID,
+          mapID: validation.mapID,
+          gamemode: validation.gamemode,
+          trackType: validation.trackType,
+          trackNum: validation.trackNum,
+          style: validation.style,
+          id: { not: validation.id }
+        },
+        select: { id: true, status: true }
+      });
+      const openOn = (validations: typeof others): Prisma.ReportWhereInput => ({
+        type: ReportType.RUN_VALIDATION_REPORT,
+        resolved: false,
+        data: { in: validations.map(({ id }) => id) }
+      });
+
+      if (!failed) {
+        await this.db.report.updateMany({
+          where: openOn(others.filter(({ id }) => id < validation.id)),
+          data: {
+            resolved: true,
+            resolutionMessage:
+              'Closed by the backend: a later run of the track by the player was valid'
+          }
+        });
+        return;
+      }
+
+      // Verdicts can come out of order
+      const beaten = others.some(
+        ({ id, status }) =>
+          id > validation.id && status === RunValidationStatus.VALID
+      );
+      if (beaten) return;
+
+      const verdict =
+        validation.status === RunValidationStatus.INVALID
+          ? 'invalid'
+          : 'refused';
+      const message =
+        `Run validation ${verdict} (${validation.code ?? 'no code'}): ${validation.reason ?? ''}`.slice(
+          0,
+          MAX_REPORT_MESSAGE_LENGTH
+        );
+
+      const existing = await this.db.report.findFirst({
+        where: openOn(others)
+      });
+      if (existing) {
+        if (existing.data < validation.id)
+          await this.db.report.update({
+            where: { id: existing.id },
+            data: { data: validation.id, message }
+          });
+        return;
+      }
+
+      const report = await this.db.report.create({
+        data: {
+          type: ReportType.RUN_VALIDATION_REPORT,
+          data: validation.id,
+          category: ReportCategory.OTHER,
+          message
+        }
+      });
+
+      void this.discordNotifications.sendReportNotification(report);
+    } catch (error) {
+      this.logger.error(`Failed to review validation ${validation.id}`, error);
+    }
   }
 
   private async getClaimed(id: number, worker: string) {

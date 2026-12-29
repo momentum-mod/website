@@ -10,6 +10,6 @@ import { BansService } from './bans.service';
   imports: [DbModule, WebsocketsModule],
   controllers: [ReportsController],
   providers: [ReportsService, ReportDiscordNotifications, BansService],
-  exports: [BansService]
+  exports: [BansService, ReportDiscordNotifications]
 })
 export class ReportsModule {}

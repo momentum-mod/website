@@ -60,8 +60,12 @@ export class ReportDto implements Report {
   @MaxLength(MAX_REPORT_MESSAGE_LENGTH)
   readonly resolutionMessage: string;
 
-  @IdProperty({ description: 'The user ID of the submitter' })
-  readonly submitterID: number;
+  @IdProperty({
+    required: false,
+    description:
+      'The user ID of the submitter. Reports filed by the backend have none.'
+  })
+  readonly submitterID: number | null;
 
   @NestedProperty(UserDto)
   readonly submitter: UserDto;
