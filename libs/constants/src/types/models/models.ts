@@ -25,6 +25,7 @@ import type { MapCreditType } from '../../enums/map-credit-type.enum';
 import type { Gamemode } from '../../enums/gamemode.enum';
 import type { TrackType } from '../../enums/track-type.enum';
 import type {
+  RunValidationReview,
   RunValidationStatus,
   RunValidatorVerdict
 } from '../../enums/run-validation.enum';
@@ -583,6 +584,7 @@ export interface RunValidation {
   validatorPlatform: number | null;
   ticksSimulated: number | null;
   playSeconds: number | null;
+  review: RunValidationReview | null;
   createdAt: DateString;
 }
 

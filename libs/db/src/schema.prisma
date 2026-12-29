@@ -666,6 +666,10 @@ model RunValidation {
   ticksSimulated    Int?
   playSeconds       Float?    @db.DoublePrecision
 
+  /// What a moderator made of a failed validation, RunValidationReview in
+  /// run-validation.enum.ts
+  review Int? @db.SmallInt
+
   pastRuns PastRun[]
 
   createdAt DateTime @default(now())

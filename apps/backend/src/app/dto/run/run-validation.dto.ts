@@ -4,6 +4,7 @@ import {
   Gamemode,
   RunValidation,
   RunValidationJob,
+  RunValidationReview,
   RunValidationStatus,
   RunValidationVerdict,
   RunValidatorVerdict,
@@ -167,6 +168,12 @@ export class RunValidationDto implements RunValidation {
   @IsOptional()
   @IsNumber()
   readonly playSeconds: number | null;
+
+  @EnumProperty(RunValidationReview, {
+    required: false,
+    description: 'What a moderator made of the validation, if it failed'
+  })
+  readonly review: RunValidationReview | null;
 
   @CreatedAtProperty()
   readonly createdAt: DateString;
