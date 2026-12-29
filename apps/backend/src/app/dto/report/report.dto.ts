@@ -7,9 +7,14 @@
 } from '@momentum/constants';
 import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
 import { IsBoolean, IsOptional, IsString, MaxLength } from 'class-validator';
-import { ReportCategory, ReportType } from '@momentum/constants';
+import {
+  ReportCategory,
+  ReportType,
+  RunValidationReview
+} from '@momentum/constants';
 import { UserDto } from '../user/user.dto';
 import { MapDto } from '../map/map.dto';
+import { RunValidationDto } from '../run/run-validation.dto';
 import { CreateChatBanDto } from '../chat-ban/chat-ban.dto';
 import { IsSteamCommunityID } from '../../validators';
 import {
@@ -91,6 +96,13 @@ export class ReportDto implements Report {
   })
   readonly targetMap?: MapDto;
 
+  @NestedProperty(RunValidationDto, {
+    lazy: true,
+    description:
+      'The failed validation, with its user and map, for run validation reports (expand: target)'
+  })
+  readonly targetRunValidation?: RunValidationDto;
+
   @CreatedAtProperty()
   readonly createdAt: DateString;
 
@@ -133,4 +145,12 @@ export class UpdateReportDto
       'player report. Only honoured when the report is being resolved.'
   })
   readonly chatBans?: CreateChatBanDto[];
+
+  @EnumProperty(RunValidationReview, {
+    required: false,
+    description:
+      'What the moderator made of the run. Required to resolve a run ' +
+      'validation report, and only valid for one.'
+  })
+  readonly runValidationReview?: RunValidationReview;
 }

@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   HttpCode,
   HttpStatus,
   MaxFileSizeValidator,
@@ -11,6 +12,7 @@ import {
   Patch,
   Post,
   Query,
+  StreamableFile,
   UploadedFiles,
   UseGuards,
   UseInterceptors
@@ -62,7 +64,11 @@ import {
   UpdateReportDto,
   UserDto
 } from '../../dto';
-import { ParseFilesPipe, ParseInt32SafePipe } from '../../pipes';
+import {
+  ParseFilesPipe,
+  ParseInt32SafePipe,
+  ParseIntSafePipe
+} from '../../pipes';
 import { AdminService } from './admin.service';
 import { RunValidationService } from '../run-validation/run-validation.service';
 import { AdminActivityService } from './admin-activity.service';
@@ -300,6 +306,23 @@ export class AdminController {
     @Query() query: RunValidationsGetAllQueryDto
   ): Promise<PagedResponseDto<RunValidationDto>> {
     return this.runValidationService.getAll(query);
+  }
+
+  @Get('/run-validations/:validationID/file')
+  @Roles(RolesEnum.ADMIN, RolesEnum.MODERATOR)
+  @Header('Content-Type', 'application/octet-stream')
+  @ApiOperation({
+    description: 'Download the validation file of a run validation'
+  })
+  @ApiParam({ name: 'validationID', type: Number, required: true })
+  @ApiOkResponse({ description: 'The validation file' })
+  @ApiNotFoundResponse({ description: 'No such validation, or its file' })
+  async getRunValidationFile(
+    @Param('validationID', ParseIntSafePipe) validationID: number
+  ): Promise<StreamableFile> {
+    return new StreamableFile(
+      await this.runValidationService.getFile(validationID)
+    );
   }
 
   @Get('/reports')

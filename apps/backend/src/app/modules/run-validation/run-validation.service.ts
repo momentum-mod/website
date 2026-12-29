@@ -263,6 +263,20 @@ export class RunValidationService {
       );
   }
 
+  async getFile(id: number): Promise<Buffer> {
+    const validation = await this.db.runValidation.findUnique({
+      where: { id }
+    });
+    if (!validation) throw new NotFoundException('Validation not found');
+
+    const file = await this.fileStore.getFile(
+      runValidationPath(validation.fileHash)
+    );
+    if (!file) throw new NotFoundException('Validation file not found');
+
+    return Buffer.from(file);
+  }
+
   async getAll(
     query: RunValidationsGetAllQueryDto
   ): Promise<PagedResponseDto<RunValidationDto>> {

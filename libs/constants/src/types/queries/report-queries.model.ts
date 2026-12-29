@@ -1,5 +1,5 @@
 ﻿import { PagedQuery } from './pagination.model';
-import { Report } from '../../';
+import { Report, RunValidationReview } from '../../';
 import { CreateChatBan } from './chat-ban-queries.model';
 
 export type ReportGetExpand = ('submitter' | 'resolver')[];
@@ -16,4 +16,5 @@ export type CreateReport = Pick<Report, 'type' | 'category' | 'message'> &
 
 export type UpdateReport = Pick<Report, 'resolved' | 'resolutionMessage'> & {
   chatBans?: CreateChatBan[];
+  runValidationReview?: RunValidationReview;
 };

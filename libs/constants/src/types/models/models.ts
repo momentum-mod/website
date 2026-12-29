@@ -169,6 +169,7 @@ export interface Report {
   resolver?: User;
   targetUser?: User;
   targetMap?: MMap;
+  targetRunValidation?: RunValidation;
   createdAt: DateString;
   updatedAt: DateString;
 }
@@ -585,6 +586,7 @@ export interface RunValidation {
   ticksSimulated: number | null;
   playSeconds: number | null;
   review: RunValidationReview | null;
+  replayDownloadURL?: string;
   createdAt: DateString;
 }
 

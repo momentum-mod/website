@@ -15,6 +15,7 @@ import {
   ReportType,
   Role,
   runPath,
+  RunValidationReview,
   deletedRunPath
 } from '@momentum/constants';
 import { expandToIncludes, isEmpty } from '@momentum/util-fn';
@@ -426,12 +427,23 @@ export class AdminService {
       .filter(({ type }) => type === ReportType.MAP_REPORT)
       .map(({ data }) => Number(data));
 
-    const [users, maps] = await Promise.all([
+    const validationIDs = reports
+      .filter(({ type }) => type === ReportType.RUN_VALIDATION_REPORT)
+      .map(({ data }) => data);
+
+    const [users, maps, validations] = await Promise.all([
       this.db.user.findMany({ where: { id: { in: userIDs } } }),
-      this.db.mMap.findMany({ where: { id: { in: mapIDs } } })
+      this.db.mMap.findMany({ where: { id: { in: mapIDs } } }),
+      this.db.runValidation.findMany({
+        where: { id: { in: validationIDs } },
+        include: { user: true, mmap: true }
+      })
     ]);
     const usersByID = new Map(users.map((user) => [user.id, user]));
     const mapsByID = new Map(maps.map((map) => [map.id, map]));
+    const validationsByID = new Map(
+      validations.map((validation) => [validation.id, validation])
+    );
 
     return new PagedResponseDto(ReportDto, [
       reports.map((report) => ({
@@ -442,6 +454,10 @@ export class AdminService {
         targetMap:
           report.type === ReportType.MAP_REPORT
             ? mapsByID.get(Number(report.data))
+            : undefined,
+        targetRunValidation:
+          report.type === ReportType.RUN_VALIDATION_REPORT
+            ? validationsByID.get(report.data)
             : undefined
       })),
       count
@@ -471,6 +487,19 @@ export class AdminService {
         );
     }
 
+    const isValidationReport = report.type === ReportType.RUN_VALIDATION_REPORT;
+    if (reportDto.runValidationReview !== undefined && !isValidationReport)
+      throw new BadRequestException(
+        'Only a run validation report takes a run validation review'
+      );
+    if (
+      isValidationReport &&
+      reportDto.resolved !== (reportDto.runValidationReview !== undefined)
+    )
+      throw new BadRequestException(
+        'A run validation report is resolved with a run validation review, and only then takes one'
+      );
+
     let activity = AdminActivityType.REPORT_UPDATE;
 
     const data: Prisma.ReportUpdateInput = {
@@ -497,6 +526,14 @@ export class AdminService {
       report
     );
 
+    if (isValidationReport)
+      await this.reviewRunValidation(
+        userID,
+        report.data,
+        reportDto.runValidationReview ?? null,
+        reportDto.resolutionMessage
+      );
+
     if (issuingBans) {
       // For a player report, `data` is the reported user's ID.
       const targetID = Number(report.data);
@@ -506,6 +543,51 @@ export class AdminService {
 
       await this.bans.broadcastPlayerBans(targetID);
     }
+  }
+
+  private async reviewRunValidation(
+    adminID: number,
+    validationID: bigint,
+    review: RunValidationReview | null,
+    reason?: string
+  ): Promise<void> {
+    const validation = await this.db.runValidation.findUnique({
+      where: { id: validationID }
+    });
+    if (!validation) return;
+
+    await this.db.runValidation.update({
+      where: { id: validationID },
+      data: { review }
+    });
+    if (review !== RunValidationReview.CHEATED) return;
+
+    // Only the run that was validated: the player may have beaten it since
+    const runs = await this.db.leaderboardRun.findMany({
+      where: {
+        userID: validation.userID,
+        mapID: validation.mapID,
+        gamemode: validation.gamemode,
+        trackType: validation.trackType,
+        trackNum: validation.trackNum,
+        replayHash: validation.replayHash
+      },
+      select: { style: true }
+    });
+
+    for (const { style } of runs)
+      await this.deleteLeaderboardRun(
+        {
+          userID: validation.userID,
+          mapID: validation.mapID,
+          gamemode: validation.gamemode,
+          trackType: validation.trackType,
+          trackNum: validation.trackNum,
+          style,
+          reason
+        },
+        adminID
+      );
   }
 
   async createChatBan(

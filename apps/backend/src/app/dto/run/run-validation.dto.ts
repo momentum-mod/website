@@ -8,10 +8,12 @@ import {
   RunValidationStatus,
   RunValidationVerdict,
   RunValidatorVerdict,
+  runPath,
   Style,
   TrackType
 } from '@momentum/constants';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Exclude, Expose, plainToInstance } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
@@ -38,6 +40,11 @@ import {
 import { MapDto } from '../map/map.dto';
 import { UserDto } from '../user/user.dto';
 import { PagedQueryDto } from '../queries/pagination.dto';
+import { Config } from '../../config';
+
+const CDN_URL = Config.runStorage.bucketName
+  ? Config.url.runCdn
+  : Config.url.cdn;
 
 export class RunValidationDto implements RunValidation {
   @IdProperty({ bigint: true })
@@ -53,7 +60,13 @@ export class RunValidationDto implements RunValidation {
   readonly mapID: number;
 
   @NestedProperty(MapDto, { required: false, lazy: true })
-  readonly map?: MapDto;
+  @Expose()
+  get map(): MapDto | undefined {
+    return this.mmap && plainToInstance(MapDto, this.mmap);
+  }
+
+  @Exclude()
+  readonly mmap?: MapDto;
 
   @StringIdProperty({
     uuid: true,
@@ -107,6 +120,19 @@ export class RunValidationDto implements RunValidation {
   })
   @IsHash('sha1')
   readonly replayHash: string;
+
+  @ApiProperty({
+    type: String,
+    description:
+      'URL of the replay in S3 storage. Gone once the run is deleted.'
+  })
+  @Expose()
+  @IsOptional()
+  @IsString()
+  @IsUrl({ require_tld: false })
+  get replayDownloadURL() {
+    return `${CDN_URL}/${runPath(this.replayHash)}`;
+  }
 
   @ApiProperty({ type: String, description: 'Game version the run is of' })
   @IsString()
