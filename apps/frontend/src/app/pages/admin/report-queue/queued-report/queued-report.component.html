@@ -62,6 +62,9 @@
   </div>
   <div class="lg:w-[14%] lg:px-2 lg:py-1">
     <span class="text-sm text-gray-300 lg:hidden">Resolution Message</span>
+    @if (reviewText()) {
+      <p class="text-sm font-bold">{{ reviewText() }}</p>
+    }
     <p
       #resolutionMessageText
       class="text-sm wrap-break-word whitespace-pre-wrap"

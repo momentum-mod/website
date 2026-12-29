@@ -9,7 +9,12 @@ import {
   signal,
   viewChild
 } from '@angular/core';
-import { ReportCategoryNames, ReportType, Report } from '@momentum/constants';
+import {
+  ReportCategoryNames,
+  ReportType,
+  Report,
+  RunValidationReview
+} from '@momentum/constants';
 import { DialogService } from '@openng/optimus-ui/dynamicdialog';
 import { MessageService } from '@openng/optimus-ui/api';
 import { AdminService } from '../../../../services/data/admin.service';
@@ -19,6 +24,11 @@ import { DatePipe } from '@angular/common';
 import { AvatarComponent } from '../../../../components/avatar/avatar.component';
 import { IconComponent } from '../../../../icons';
 import { TooltipDirective } from '../../../../directives/tooltip.directive';
+
+const ReviewText: Record<RunValidationReview, string> = {
+  [RunValidationReview.DESYNC]: 'Desync',
+  [RunValidationReview.CHEATED]: 'Cheated'
+};
 
 @Component({
   selector: 'm-queued-report',
@@ -64,6 +74,10 @@ export class QueuedReportComponent {
 
   protected readonly categoryText = computed(() =>
     ReportCategoryNames.get(this.report().category)
+  );
+
+  protected readonly reviewText = computed(
+    () => ReviewText[this.report().targetRunValidation?.review]
   );
 
   protected readonly messageExpanded = signal(false);
