@@ -14,7 +14,10 @@ import {
   JWT_REFRESH_EXPIRY_TIME,
   MAX_MAP_IMAGE_SIZE,
   PRE_SIGNED_URL_EXPIRE_TIME,
-  Gamemode
+  Gamemode,
+  RUN_VALIDATION_CLAIM_TIMEOUT,
+  RUN_VALIDATION_MAX_ATTEMPTS,
+  RunValidationMode
 } from '@momentum/constants';
 import * as Enum from '@momentum/enum';
 import { ConfigInterface, Environment } from './config.interface';
@@ -69,6 +72,13 @@ export const ConfigFactory = (): ConfigInterface => {
       bucketName: process.env['RUN_STORAGE_BUCKET_NAME'] || '',
       accessKeyID: process.env['RUN_STORAGE_ACCESS_KEY_ID'] || '',
       secretAccessKey: process.env['RUN_STORAGE_SECRET_ACCESS_KEY'] || ''
+    },
+    runValidation: {
+      mode: (process.env['RUN_VALIDATION_MODE'] ||
+        RunValidationMode.OFF) as RunValidationMode,
+      workerKey: process.env['RUN_VALIDATION_WORKER_KEY'] ?? '',
+      claimTimeout: RUN_VALIDATION_CLAIM_TIMEOUT,
+      maxAttempts: RUN_VALIDATION_MAX_ATTEMPTS
     },
     valkey: {
       port:

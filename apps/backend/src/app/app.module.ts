@@ -17,6 +17,7 @@ import { StatsModule } from './modules/stats/stats.module';
 import { UserModule } from './modules/user/user.module';
 import { UsersModule } from './modules/users/users.module';
 import { SessionModule } from './modules/session/session.module';
+import { RunValidationModule } from './modules/run-validation/run-validation.module';
 import { XpSystemsModule } from './modules/xp-systems/xp-systems.module';
 import { MapReviewModule } from './modules/map-review/map-review.module';
 import { DbModule } from './modules/database/db.module';
@@ -136,6 +137,7 @@ import { IncomingMessage, ServerResponse } from 'node:http';
     UserModule,
     UsersModule,
     SessionModule,
+    RunValidationModule,
     XpSystemsModule,
     KillswitchModule,
     HealthcheckModule,
