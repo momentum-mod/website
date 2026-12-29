@@ -1,0 +1,42 @@
+{
+  "name": "formats-validation",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/formats/validation/src",
+  "projectType": "library",
+  "tags": [],
+  "targets": {
+    "build": {
+      "executor": "@nx/js:tsc",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/libs/formats/validation",
+        "main": "libs/formats/validation/src/index.ts",
+        "tsConfig": "libs/formats/validation/tsconfig.lib.json",
+        "assets": ["libs/formats/validation/*.md"]
+      }
+    },
+    "lint": {
+      "inputs": [
+        "default",
+        "^default",
+        "{workspaceRoot}/eslint.config.mjs",
+        "{workspaceRoot}/tools/eslint-rules/**/*"
+      ],
+      "options": {
+        "command": "eslint",
+        "args": ["**/*.ts"]
+      }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": ["default", "^production", "{workspaceRoot}/tsconfig.json"],
+      "options": {
+        "command": "node --test --test-reporter=spec -r ts-node/register -r tsconfig-paths/register libs/formats/validation/src/*.test.ts",
+        "env": {
+          "TS_NODE_PROJECT": "libs/formats/validation/tsconfig.spec.json"
+        }
+      }
+    }
+  }
+}

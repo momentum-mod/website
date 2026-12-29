@@ -21,6 +21,7 @@
       "@momentum/enum": ["libs/enum/src/index.ts"],
       "@momentum/formats/bsp": ["libs/formats/bsp/src/index.ts"],
       "@momentum/formats/replay": ["libs/formats/replay/src/index.ts"],
+      "@momentum/formats/validation": ["libs/formats/validation/src/index.ts"],
       "@momentum/formats/zone": ["libs/formats/zone/src/index.ts"],
       "@momentum/random": ["libs/random/src/index.ts"],
       "@momentum/test-utils": ["libs/test-utils/src/index.ts"],

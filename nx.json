@@ -119,6 +119,7 @@
         "libs/enum/**/*",
         "libs/formats/bsp/**/*",
         "libs/formats/replay/**/*",
+        "libs/formats/validation/**/*",
         "libs/formats/zone/**/*",
         "libs/random/**/*",
         "libs/util-fn/**/*",
