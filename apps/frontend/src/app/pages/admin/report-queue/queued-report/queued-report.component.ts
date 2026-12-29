@@ -1,7 +1,7 @@
 import {
-  AfterViewInit,
   Component,
   computed,
+  effect,
   ElementRef,
   inject,
   input,
@@ -31,7 +31,7 @@ import { TooltipDirective } from '../../../../directives/tooltip.directive';
   ],
   templateUrl: './queued-report.component.html'
 })
-export class QueuedReportComponent implements AfterViewInit {
+export class QueuedReportComponent {
   private readonly dialogService = inject(DialogService);
   private readonly adminService = inject(AdminService);
   private readonly messageService = inject(MessageService);
@@ -71,16 +71,22 @@ export class QueuedReportComponent implements AfterViewInit {
   protected readonly messageOverflows = signal(false);
   protected readonly resolutionMessageOverflows = signal(false);
 
-  ngAfterViewInit() {
-    // Deferred a tick to avoid writing to these bindings during the same
-    // change detection pass that rendered them (ExpressionChangedAfterChecked).
-    // Measured while collapsed (line-clamp-2 applied), so scrollHeight
-    // exceeding clientHeight means the text is actually being truncated.
-    setTimeout(() => {
-      this.messageOverflows.set(this.isOverflowing(this.messageText()));
-      this.resolutionMessageOverflows.set(
-        this.isOverflowing(this.resolutionMessageText())
-      );
+  constructor() {
+    // The queue reuses a row for another report when its list changes
+    effect(() => {
+      this.report();
+      this.messageExpanded.set(false);
+      this.resolutionMessageExpanded.set(false);
+
+      // Deferred a tick so the report is rendered. Measured while collapsed
+      // (line-clamp-2 applied), so scrollHeight exceeding clientHeight means
+      // the text is actually being truncated.
+      setTimeout(() => {
+        this.messageOverflows.set(this.isOverflowing(this.messageText()));
+        this.resolutionMessageOverflows.set(
+          this.isOverflowing(this.resolutionMessageText())
+        );
+      });
     });
   }
 
