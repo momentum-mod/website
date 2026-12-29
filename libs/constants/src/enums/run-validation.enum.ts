@@ -41,5 +41,15 @@ export enum RunValidationMode {
   /** Validation files sent with runs are dropped. */
   OFF = 'off',
   /** Runs are validated and the verdicts recorded, with no effect on runs. */
-  SHADOW = 'shadow'
+  SHADOW = 'shadow',
+  /** As shadow, and a run that fails validation is reported to moderators. */
+  REVIEW = 'review'
+}
+
+/** What a moderator made of a run that failed validation. */
+export enum RunValidationReview {
+  /** The run is legitimate and the validator got it wrong. */
+  DESYNC = 1,
+  /** The run was not played as its validation file says. */
+  CHEATED = 2
 }

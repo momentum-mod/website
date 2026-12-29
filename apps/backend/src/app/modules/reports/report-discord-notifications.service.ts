@@ -14,7 +14,8 @@ const ReportTypeText: Record<ReportType, string> = {
   [ReportType.USER_PROFILE_REPORT]: 'User Profile Report',
   [ReportType.MAP_REPORT]: 'Map Report',
   [ReportType.MAP_COMMENT_REPORT]: 'Map Comment Report',
-  [ReportType.PLAYER_REPORT]: 'Player Report'
+  [ReportType.PLAYER_REPORT]: 'Player Report',
+  [ReportType.RUN_VALIDATION_REPORT]: 'Run Validation Report'
 };
 
 @Injectable()
