@@ -55,6 +55,8 @@ import {
   MergeUserDto,
   PagedResponseDto,
   ReportDto,
+  RunValidationDto,
+  RunValidationsGetAllQueryDto,
   UpdateChatBanDto,
   UpdateMapDto,
   UpdateReportDto,
@@ -62,6 +64,7 @@ import {
 } from '../../dto';
 import { ParseFilesPipe, ParseInt32SafePipe } from '../../pipes';
 import { AdminService } from './admin.service';
+import { RunValidationService } from '../run-validation/run-validation.service';
 import { AdminActivityService } from './admin-activity.service';
 import { MapReviewService } from '../map-review/map-review.service';
 import { AdminAnnouncementDto } from '../../dto/user/announcement.dto';
@@ -85,7 +88,8 @@ export class AdminController {
     private readonly mapReviewService: MapReviewService,
     private readonly usersService: UsersService,
     private readonly adminActivityService: AdminActivityService,
-    private readonly killswitchService: KillswitchService
+    private readonly killswitchService: KillswitchService,
+    private readonly runValidationService: RunValidationService
   ) {}
 
   @Post('/users')
@@ -280,6 +284,22 @@ export class AdminController {
     @LoggedInUser('id') adminID: number
   ): Promise<void> {
     await this.adminService.deleteUserRuns(userID, reason, adminID);
+  }
+
+  @Get('/run-validations')
+  @Roles(RolesEnum.ADMIN, RolesEnum.MODERATOR)
+  @ApiOperation({
+    description:
+      "Retrieve a list of run validations, the validator's verdicts on runs, newest first"
+  })
+  @ApiOkPagedResponse(RunValidationDto, {
+    description: 'Paginated list of run validations'
+  })
+  @ApiBadRequestResponse({ description: 'Invalid query data' })
+  getRunValidations(
+    @Query() query: RunValidationsGetAllQueryDto
+  ): Promise<PagedResponseDto<RunValidationDto>> {
+    return this.runValidationService.getAll(query);
   }
 
   @Get('/reports')
