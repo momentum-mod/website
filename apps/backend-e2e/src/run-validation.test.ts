@@ -6,10 +6,13 @@ import {
   Gamemode,
   LeaderboardType,
   MapStatus,
+  ReportCategory,
+  ReportType,
   Role,
   runPath,
   RunValidationMode,
   runValidationPath,
+  RunValidationReview,
   RunValidationStatus,
   RunValidatorVerdict,
   Style,
@@ -19,6 +22,7 @@ import { RunTester, RunTesterProps } from '@momentum/test-utils';
 import * as ReplayFile from '@momentum/formats/replay';
 import * as ValidationFile from '@momentum/formats/validation';
 import {
+  ReportDto,
   RunValidationDto,
   RunValidationJobDto
 } from '../../backend/src/app/dto';
@@ -145,7 +149,14 @@ describe('Run Validation', () => {
 
   afterEach(async () => {
     config.set('runValidation.mode', RunValidationMode.SHADOW);
-    await db.cleanup('runValidation', 'pastRun', 'leaderboardRun', 'user');
+    await db.cleanup(
+      'report',
+      'adminActivity',
+      'runValidation',
+      'pastRun',
+      'leaderboardRun',
+      'user'
+    );
   });
 
   after(() => db.cleanup('mMap'));
@@ -516,6 +527,7 @@ describe('Run Validation', () => {
         // Shadow mode: no verdict has any effect on the run
         assert.equal(await prisma.leaderboardRun.count(), 1);
         assert.equal(await prisma.pastRun.count(), 1);
+        assert.equal(await prisma.report.count(), 0);
       });
 
     it('should let a validation be tried again after an error verdict, until it is out of attempts', async () => {
@@ -586,6 +598,349 @@ describe('Run Validation', () => {
         url: 'run-validation/jobs/1/verdict',
         status: 401,
         body: {}
+      });
+    });
+  });
+
+  describe('review mode', () => {
+    let modToken: string;
+
+    const fail = async (body?: object) => {
+      await submit({});
+      const { body: job } = await claim();
+      await verdict(job.id, {
+        verdict: RunValidatorVerdict.INVALID,
+        code: 'position_mismatch',
+        reason: 'the player is elsewhere at tick 311',
+        ...body
+      });
+      return job.id as number;
+    };
+
+    const update = (reportID: number, body: object, status = 204) =>
+      req.patch({
+        url: `admin/reports/${reportID}`,
+        status,
+        token: modToken,
+        body: { resolved: true, resolutionMessage: 'looked into it', ...body }
+      });
+
+    beforeEach(async () => {
+      config.set('runValidation.mode', RunValidationMode.REVIEW);
+      modToken = await db.loginNewUser({ data: { roles: Role.MODERATOR } });
+    });
+
+    it('should report a run that a validator found invalid, and leave the run be', async () => {
+      const validationID = await fail();
+
+      const [report, ...others] = await prisma.report.findMany();
+      assert.equal(others.length, 0);
+      assert.equal(report.type, ReportType.RUN_VALIDATION_REPORT);
+      assert.equal(Number(report.data), validationID);
+      assert.equal(report.category, ReportCategory.OTHER);
+      assert.equal(report.submitterID, null);
+      assert.equal(report.resolved, false);
+      assert.equal(
+        report.message,
+        'Run validation invalid (position_mismatch): the player is elsewhere at tick 311'
+      );
+
+      assert.equal(await prisma.leaderboardRun.count(), 1);
+      assert.equal(await prisma.pastRun.count(), 1);
+    });
+
+    it('should report a validation file that is refused when the run is submitted', async () => {
+      await submit({ playerSteamID: user.steamID + 1n });
+
+      const report = await prisma.report.findFirst();
+      const validation = await prisma.runValidation.findFirst();
+      assert.equal(report.data, validation.id);
+      assert.match(report.message, /^Run validation refused \(run_mismatch\)/);
+      assert.equal(await prisma.leaderboardRun.count(), 1);
+    });
+
+    it('should report a run that a validator refused', async () => {
+      await fail({ verdict: RunValidatorVerdict.REFUSED });
+
+      assert.equal(await prisma.report.count(), 1);
+    });
+
+    for (const name of [
+      RunValidatorVerdict.VALID,
+      RunValidatorVerdict.UNSUPPORTED,
+      RunValidatorVerdict.ERROR
+    ])
+      it(`should not report a run for a verdict of ${name}`, async () => {
+        await fail({ verdict: name });
+
+        assert.equal(await prisma.report.count(), 0);
+      });
+
+    it('should not report a validation file that is not supported', async () => {
+      await submit({ zoneHash: 'F'.repeat(40) });
+
+      assert.equal(await prisma.report.count(), 0);
+    });
+
+    it('should cut the message of a report down to what a report takes', async () => {
+      await fail({ reason: 'x'.repeat(1000) });
+
+      const report = await prisma.report.findFirst();
+      assert.equal(report.message.length, 500);
+    });
+
+    it('should keep one open report for a track of a player, on the last run that failed', async () => {
+      await fail();
+      const first = await prisma.report.findFirst();
+
+      const second = await fail({ code: 'time_mismatch' });
+
+      const [report, ...others] = await prisma.report.findMany();
+      assert.equal(others.length, 0);
+      assert.equal(report.id, first.id);
+      assert.equal(Number(report.data), second);
+      assert.match(report.message, /time_mismatch/);
+    });
+
+    it('should open a report of its own for another track', async () => {
+      await fail();
+      await submit({}, { gamemode: Gamemode.BHOP });
+      const { body: job } = await claim();
+      await verdict(job.id, { verdict: RunValidatorVerdict.INVALID });
+
+      assert.equal(await prisma.report.count(), 2);
+    });
+
+    it('should open a new report once the last one is resolved', async () => {
+      await fail();
+      const first = await prisma.report.findFirst();
+      await update(first.id, {
+        runValidationReview: RunValidationReview.DESYNC
+      });
+
+      await fail();
+
+      assert.equal(await prisma.report.count(), 2);
+      assert.equal(
+        await prisma.report.count({ where: { resolved: false } }),
+        1
+      );
+    });
+
+    it('should close the report once a later run of the track is valid', async () => {
+      await fail();
+      await fail({ verdict: RunValidatorVerdict.VALID });
+
+      const report = await prisma.report.findFirst();
+      assert.equal(report.resolved, true);
+      assert.equal(report.resolverID, null);
+      assert.match(report.resolutionMessage, /later run/);
+    });
+
+    it('should not report a run that a valid run has beaten since', async () => {
+      await submit({});
+      await submit({});
+      const { body: older } = await claim();
+      const { body: newer } = await claim({ worker: 'worker-2' });
+
+      await verdict(newer.id, { worker: 'worker-2' });
+      await verdict(older.id, { verdict: RunValidatorVerdict.INVALID });
+
+      assert.equal(await prisma.report.count(), 0);
+    });
+
+    it('should leave the report on the later run when verdicts come out of order', async () => {
+      await submit({});
+      await submit({});
+      const { body: older } = await claim();
+      const { body: newer } = await claim({ worker: 'worker-2' });
+
+      await verdict(newer.id, {
+        worker: 'worker-2',
+        verdict: RunValidatorVerdict.INVALID
+      });
+      await verdict(older.id, { verdict: RunValidatorVerdict.INVALID });
+
+      const [report, ...others] = await prisma.report.findMany();
+      assert.equal(others.length, 0);
+      assert.equal(Number(report.data), newer.id);
+    });
+
+    it('should 400 for a user that files a run validation report', async () => {
+      await req.post({
+        url: 'reports',
+        status: 400,
+        token: await db.loginNewUser(),
+        body: {
+          data: 1,
+          type: ReportType.RUN_VALIDATION_REPORT,
+          category: ReportCategory.OTHER,
+          message: 'this run looks cheated'
+        }
+      });
+    });
+
+    describe('admin/reports', () => {
+      it('should give the validation of a report with the target expand', async () => {
+        const validationID = await fail();
+
+        const res = await req.get({
+          url: 'admin/reports',
+          status: 200,
+          query: { expand: 'target', resolved: false },
+          token: modToken,
+          validatePaged: { type: ReportDto, count: 1 }
+        });
+
+        const validation = res.body.data[0].targetRunValidation;
+        assert.equal(validation.id, validationID);
+        assert.equal(validation.status, RunValidationStatus.INVALID);
+        assert.equal(validation.code, 'position_mismatch');
+        assert.equal(validation.user.id, user.id);
+        assert.equal(validation.map.name, map.name);
+        assert.equal(validation.review, null);
+        assert.ok(
+          validation.replayDownloadURL.endsWith(runPath(validation.replayHash))
+        );
+      });
+    });
+
+    describe('admin/reports/{reportID}', () => {
+      it('should record that the run was a desync and keep the run', async () => {
+        await fail();
+        const report = await prisma.report.findFirst();
+
+        await update(report.id, {
+          runValidationReview: RunValidationReview.DESYNC
+        });
+
+        const validation = await prisma.runValidation.findFirst();
+        assert.equal(validation.review, RunValidationReview.DESYNC);
+        assert.equal(await prisma.leaderboardRun.count(), 1);
+        const updated = await prisma.report.findFirst();
+        assert.equal(updated.resolved, true);
+      });
+
+      it('should remove a run that was cheated from the leaderboards', async () => {
+        await submit(
+          {},
+          { gamemode: Gamemode.BHOP, style: Style.BHOP_HALF_SIDEWAYS }
+        );
+        const { body: job } = await claim();
+        await verdict(job.id, { verdict: RunValidatorVerdict.INVALID });
+        const runs = await prisma.leaderboardRun.findMany();
+        assert.ok(runs.length > 1);
+        const report = await prisma.report.findFirst();
+
+        await update(report.id, {
+          runValidationReview: RunValidationReview.CHEATED
+        });
+
+        const validation = await prisma.runValidation.findFirst();
+        assert.equal(validation.review, RunValidationReview.CHEATED);
+        assert.equal(await prisma.leaderboardRun.count(), 0);
+        assert.equal(
+          await fileStore.exists(runPath(runs[0].replayHash)),
+          false
+        );
+        assert.ok(
+          await fileStore.exists(runValidationPath(validation.fileHash))
+        );
+      });
+
+      it('should keep a run that has beaten the cheated one', async () => {
+        await fail();
+        const report = await prisma.report.findFirst();
+        await submit();
+
+        await update(report.id, {
+          runValidationReview: RunValidationReview.CHEATED
+        });
+
+        assert.equal(await prisma.leaderboardRun.count(), 1);
+      });
+
+      it('should take the review back when the report is reopened', async () => {
+        await fail();
+        const report = await prisma.report.findFirst();
+        await update(report.id, {
+          runValidationReview: RunValidationReview.DESYNC
+        });
+
+        await update(report.id, { resolved: false });
+
+        const validation = await prisma.runValidation.findFirst();
+        assert.equal(validation.review, null);
+      });
+
+      it('should 400 when resolving the report without a review', async () => {
+        await fail();
+        const report = await prisma.report.findFirst();
+
+        await update(report.id, {}, 400);
+      });
+
+      it('should 400 for a review without resolving the report', async () => {
+        await fail();
+        const report = await prisma.report.findFirst();
+
+        await update(
+          report.id,
+          { resolved: false, runValidationReview: RunValidationReview.DESYNC },
+          400
+        );
+      });
+
+      it('should 400 for a review on a report of another type', async () => {
+        const report = await prisma.report.create({
+          data: {
+            data: map.id,
+            type: ReportType.MAP_REPORT,
+            category: ReportCategory.OTHER,
+            message: 'report message'
+          }
+        });
+
+        await update(
+          report.id,
+          { runValidationReview: RunValidationReview.CHEATED },
+          400
+        );
+      });
+    });
+
+    describe('admin/run-validations/{validationID}/file', () => {
+      it('should give the validation file to a moderator', async () => {
+        const { tester } = await submit({});
+        const validation = await prisma.runValidation.findFirst();
+
+        const res = await req.get({
+          url: `admin/run-validations/${validation.id}/file`,
+          status: 200,
+          token: modToken,
+          contentType: 'octet-stream'
+        });
+
+        assert.ok(tester.validationFile.equals(res.rawPayload));
+      });
+
+      it('should 404 for a validation that does not exist', async () => {
+        await req.get({
+          url: 'admin/run-validations/123456/file',
+          status: 404,
+          token: modToken
+        });
+      });
+
+      it('should 403 for a user that is no moderator', async () => {
+        await submit({});
+        const validation = await prisma.runValidation.findFirst();
+
+        await req.get({
+          url: `admin/run-validations/${validation.id}/file`,
+          status: 403,
+          token: await db.loginNewUser()
+        });
       });
     });
   });
