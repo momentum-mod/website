@@ -26,3 +26,11 @@ export const MAX_MAPPER_OPEN_MAP_SUBMISSIONS = 100;
 export const MAX_MAP_SUGGESTION_COMMENT_LENGTH = 500;
 export const PRE_SIGNED_URL_EXPIRE_TIME = 5 * 60;
 export const MAX_ADMIN_ANNOUNCEMENT_LENGTH = 500;
+
+/**
+ * Seconds a worker has to give its verdict on a run validation before another
+ * worker may take it.
+ */
+export const RUN_VALIDATION_CLAIM_TIMEOUT = 15 * 60;
+/** Times a run validation is handed to a worker before it's given up on. */
+export const RUN_VALIDATION_MAX_ATTEMPTS = 3;
