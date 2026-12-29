@@ -80,6 +80,12 @@ export class AdminService {
     return this.http.patch(`admin/reports/${reportID}`, { body });
   }
 
+  getRunValidationFile(validationID: number): Observable<Blob> {
+    return this.http.get(`admin/run-validations/${validationID}/file`, {
+      responseType: 'blob'
+    });
+  }
+
   getChatBans(
     query?: AdminGetChatBansQuery
   ): Observable<PagedResponse<ChatBan>> {

@@ -23,6 +23,26 @@
       </label>
       <textarea rows="3" class="textinput" [maxLength]="MAX_REPORT_MESSAGE_LENGTH" formControlName="banReason"></textarea>
     </div>
+  } @else if (isRunValidationReport) {
+    <div class="mb-4">
+      <label class="mr-3">Outcome</label>
+      <label class="flex items-center">
+        <input formControlName="runValidationReview" class="radio mr-2" type="radio" [value]="null" />
+        Not resolved
+      </label>
+      <label class="flex items-center">
+        <input formControlName="runValidationReview" class="radio mr-2" type="radio" [value]="RunValidationReview.DESYNC" />
+        Desync: the run is legitimate and stays
+      </label>
+      <label class="flex items-center">
+        <input formControlName="runValidationReview" class="radio mr-2" type="radio" [value]="RunValidationReview.CHEATED" />
+        Cheated: the run is removed from the leaderboards
+      </label>
+    </div>
+    <div class="m-0 flex flex-col gap-1">
+      <label>Resolution Message</label>
+      <textarea rows="8" class="textinput" [maxLength]="MAX_REPORT_MESSAGE_LENGTH" formControlName="resolutionMessage"></textarea>
+    </div>
   } @else {
     <div class="mb-4">
       <label class="mr-3">Resolved</label>

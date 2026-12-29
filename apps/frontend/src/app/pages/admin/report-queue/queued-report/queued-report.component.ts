@@ -11,6 +11,8 @@ import {
 } from '@angular/core';
 import { ReportCategoryNames, ReportType, Report } from '@momentum/constants';
 import { DialogService } from '@openng/optimus-ui/dynamicdialog';
+import { MessageService } from '@openng/optimus-ui/api';
+import { AdminService } from '../../../../services/data/admin.service';
 import { UpdateReportDialogComponent } from '../update-report-dialog/update-report-dialog.component';
 import { RouterLink } from '@angular/router';
 import { DatePipe } from '@angular/common';
@@ -31,6 +33,8 @@ import { TooltipDirective } from '../../../../directives/tooltip.directive';
 })
 export class QueuedReportComponent implements AfterViewInit {
   private readonly dialogService = inject(DialogService);
+  private readonly adminService = inject(AdminService);
+  private readonly messageService = inject(MessageService);
 
   readonly report = input.required<Report>();
   readonly reportUpdate = output<Report>();
@@ -51,6 +55,8 @@ export class QueuedReportComponent implements AfterViewInit {
         return { text: 'Map Comment Report', url: '/' };
       case ReportType.PLAYER_REPORT:
         return { text: 'Player Report', url: '/profile/' + report.data };
+      case ReportType.RUN_VALIDATION_REPORT:
+        return { text: 'Run Validation Report', url: '' };
       default:
         return { text: undefined, url: '' };
     }
@@ -91,6 +97,25 @@ export class QueuedReportComponent implements AfterViewInit {
     if (this.resolutionMessageOverflows()) {
       this.resolutionMessageExpanded.update((v) => !v);
     }
+  }
+
+  downloadValidationFile() {
+    const { id } = this.report().targetRunValidation;
+    this.adminService.getRunValidationFile(id).subscribe({
+      next: (file) => {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(file);
+        a.download = `validation-${id}.mvr`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+      },
+      error: (error) =>
+        this.messageService.add({
+          severity: 'error',
+          summary: 'Failed to download the validation file',
+          detail: error.message
+        })
+    });
   }
 
   update() {

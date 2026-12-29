@@ -1,4 +1,5 @@
 @let report = this.report();
+@let validation = report.targetRunValidation;
 <!-- A table row from lg up. Below that each report is a block of labelled fields. -->
 <div class="flex flex-col gap-1 p-3 lg:flex-row lg:gap-0 lg:divide-x lg:divide-white lg:divide-white/10 lg:p-0">
   <div class="text-left lg:w-[9%] lg:px-2 lg:py-1" [title]="report.createdAt | date: 'medium'">
@@ -17,6 +18,12 @@
       </a>
     } @else if (report.targetMap) {
       <a [routerLink]="'/maps/' + report.targetMap.name">{{ report.targetMap.name }}</a>
+    } @else if (validation) {
+      <a [routerLink]="'/profile/' + validation.userID" class="flex items-center gap-2">
+        <m-avatar class="h-6" [url]="validation.user?.avatarURL" />
+        <p>{{ validation.user?.alias }}</p>
+      </a>
+      <a [routerLink]="'/maps/' + validation.map?.name" class="text-sm">{{ validation.map?.name }}</a>
     } @else {
       <!-- Deleted, or a type we don't resolve (map comments) -->
       <i class="text-gray-300">#{{ report.data }}</i>
@@ -72,9 +79,25 @@
       <m-icon icon="pencil" />
       <span class="lg:hidden">Update</span>
     </button>
-    <a [routerLink]="typeInfo().url" target="_blank" class="btn gap-2 lg:aspect-square lg:p-2" mTooltip="View Reported Resource">
-      <m-icon icon="eye" />
-      <span class="lg:hidden">View Reported Resource</span>
-    </a>
+    @if (validation) {
+      <a [href]="validation.replayDownloadURL" class="btn gap-2 lg:aspect-square lg:p-2" mTooltip="Download Replay">
+        <m-icon icon="play-circle" />
+        <span class="lg:hidden">Download Replay</span>
+      </a>
+      <button
+        type="button"
+        class="btn gap-2 lg:aspect-square lg:p-2"
+        mTooltip="Download Validation File"
+        (click)="downloadValidationFile()"
+      >
+        <m-icon icon="download" />
+        <span class="lg:hidden">Download Validation File</span>
+      </button>
+    } @else {
+      <a [routerLink]="typeInfo().url" target="_blank" class="btn gap-2 lg:aspect-square lg:p-2" mTooltip="View Reported Resource">
+        <m-icon icon="eye" />
+        <span class="lg:hidden">View Reported Resource</span>
+      </a>
+    }
   </div>
 </div>
