@@ -943,6 +943,52 @@ describe('Run Validation', () => {
         });
       });
     });
+
+    describe('admin/runs/{runID}/validation-file', () => {
+      it('should give the validation file of a run to a moderator', async () => {
+        const { tester } = await submit({});
+        const run = await prisma.pastRun.findFirst();
+
+        const res = await req.get({
+          url: `admin/runs/${run.id}/validation-file`,
+          status: 200,
+          token: modToken,
+          contentType: 'octet-stream'
+        });
+
+        assert.ok(tester.validationFile.equals(res.rawPayload));
+      });
+
+      it('should 404 for a run that came without a validation file', async () => {
+        await submit();
+        const run = await prisma.pastRun.findFirst();
+
+        await req.get({
+          url: `admin/runs/${run.id}/validation-file`,
+          status: 404,
+          token: modToken
+        });
+      });
+
+      it('should 404 for a run that does not exist', async () => {
+        await req.get({
+          url: 'admin/runs/123456/validation-file',
+          status: 404,
+          token: modToken
+        });
+      });
+
+      it('should 403 for a user that is no moderator', async () => {
+        await submit({});
+        const run = await prisma.pastRun.findFirst();
+
+        await req.get({
+          url: `admin/runs/${run.id}/validation-file`,
+          status: 403,
+          token: await db.loginNewUser()
+        });
+      });
+    });
   });
 
   describe('admin/run-validations', () => {

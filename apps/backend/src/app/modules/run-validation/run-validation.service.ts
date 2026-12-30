@@ -277,6 +277,18 @@ export class RunValidationService {
     return Buffer.from(file);
   }
 
+  async getPastRunFile(pastRunID: number): Promise<Buffer> {
+    const run = await this.db.pastRun.findUnique({
+      where: { id: pastRunID },
+      select: { validationID: true }
+    });
+    if (!run) throw new NotFoundException('Run not found');
+    if (run.validationID === null)
+      throw new NotFoundException('Run has no validation file');
+
+    return this.getFile(Number(run.validationID));
+  }
+
   async getAll(
     query: RunValidationsGetAllQueryDto
   ): Promise<PagedResponseDto<RunValidationDto>> {

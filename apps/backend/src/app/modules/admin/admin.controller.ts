@@ -325,6 +325,25 @@ export class AdminController {
     );
   }
 
+  @Get('/runs/:runID/validation-file')
+  @Roles(RolesEnum.ADMIN, RolesEnum.MODERATOR)
+  @Header('Content-Type', 'application/octet-stream')
+  @ApiOperation({
+    description: 'Download the validation file that was sent with a run'
+  })
+  @ApiParam({ name: 'runID', type: Number, required: true })
+  @ApiOkResponse({ description: 'The validation file' })
+  @ApiNotFoundResponse({
+    description: 'No such run, or it has no validation file'
+  })
+  async getPastRunValidationFile(
+    @Param('runID', ParseIntSafePipe) runID: number
+  ): Promise<StreamableFile> {
+    return new StreamableFile(
+      await this.runValidationService.getPastRunFile(runID)
+    );
+  }
+
   @Get('/reports')
   @Roles(RolesEnum.ADMIN, RolesEnum.MODERATOR)
   @ApiOperation({ description: 'Retrieve a list of reports' })
