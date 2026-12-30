@@ -201,6 +201,9 @@
         <p class="min-w-0 grow basis-auto">User</p>
         <p class="shrink-0 text-right sm:basis-1/10 sm:text-left">Time</p>
         <p class="basis-3/20 text-right max-sm:hidden">Achieved</p>
+        @if (isModOrAdmin) {
+          <p class="w-14 shrink-0 text-right sm:ml-4">Actions</p>
+        }
       </div>
       @for (run of runs; track $index) {
         <div
@@ -217,13 +220,15 @@
             </p>
           </div>
           @if (isModOrAdmin) {
-            <button
-              type="button"
-              class="flex items-center rounded-sm bg-red-500 p-1 text-sm text-white opacity-70 transition-opacity hover:opacity-100 sm:ml-4"
-              (click)="deleteRun(run)"
-            >
-              <m-icon class="h-4 w-4" icon="delete" />
-            </button>
+            <div class="flex w-14 shrink-0 justify-end gap-1.5 sm:ml-4">
+              <button
+                type="button"
+                class="flex items-center rounded-sm bg-red-500 p-1 text-sm text-white opacity-70 transition-opacity hover:opacity-100"
+                (click)="deleteRun(run)"
+              >
+                <m-icon class="h-4 w-4" icon="delete" />
+              </button>
+            </div>
           }
         </div>
       }
