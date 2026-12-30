@@ -248,6 +248,27 @@ export class MapLeaderboardComponent implements OnChanges {
     return this.localUserService.isMod || this.localUserService.isAdmin;
   }
 
+  downloadValidationFile(run: LeaderboardRun) {
+    this.adminService.getPastRunValidationFile(run.pastRunID).subscribe({
+      next: (file) => {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(file);
+        a.download = `run-${run.pastRunID}.mvr`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+      },
+      error: (httpError: HttpErrorResponse) =>
+        this.messageService.add({
+          severity: 'error',
+          summary: 'Failed to download the validation file',
+          detail:
+            httpError.status === 404
+              ? 'This run has no validation file'
+              : httpError.message
+        })
+    });
+  }
+
   deleteRun(run: LeaderboardRun) {
     this.dialogService
       .open(ConfirmWithReasonDialogComponent, {

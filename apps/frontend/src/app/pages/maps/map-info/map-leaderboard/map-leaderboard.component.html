@@ -223,7 +223,16 @@
             <div class="flex w-14 shrink-0 justify-end gap-1.5 sm:ml-4">
               <button
                 type="button"
+                class="flex items-center rounded-sm bg-blue-500 p-1 text-sm text-white opacity-70 transition-opacity hover:opacity-100"
+                mTooltip="Download Validation File"
+                (click)="downloadValidationFile(run)"
+              >
+                <m-icon class="h-4 w-4" icon="download" />
+              </button>
+              <button
+                type="button"
                 class="flex items-center rounded-sm bg-red-500 p-1 text-sm text-white opacity-70 transition-opacity hover:opacity-100"
+                mTooltip="Delete Run"
                 (click)="deleteRun(run)"
               >
                 <m-icon class="h-4 w-4" icon="delete" />

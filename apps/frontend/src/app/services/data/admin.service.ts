@@ -86,6 +86,12 @@ export class AdminService {
     });
   }
 
+  getPastRunValidationFile(pastRunID: number): Observable<Blob> {
+    return this.http.get(`admin/runs/${pastRunID}/validation-file`, {
+      responseType: 'blob'
+    });
+  }
+
   getChatBans(
     query?: AdminGetChatBansQuery
   ): Observable<PagedResponse<ChatBan>> {
