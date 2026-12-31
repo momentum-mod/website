@@ -31,6 +31,10 @@ import type { Vector, Vector2D } from '../utils/vector.type';
 import type { Style } from '../../enums/style.enum';
 import type { float, uint16, uint8, vec3 } from '../utils/numeric.type';
 import type { MapSubmissionType } from '../../enums/map-submission-type.enum';
+import type {
+  StartStateAmmoType,
+  StartStateWeapon
+} from '../../consts/zone-start-state.const';
 
 /* eslint @typescript-eslint/no-namespace: 0 */
 
@@ -482,6 +486,30 @@ export interface Region {
   teleDestPos?: Vector;
   teleDestYaw?: number;
   safeHeight?: number;
+  /** Only on the regions of a segment's start zone */
+  startState?: StartState;
+}
+
+/**
+ * The player state that a run from a region begins with. The game leaves
+ * anything that is not given as the map has it.
+ */
+export interface StartState {
+  targetname?: string;
+  /** Every weapon the player holds */
+  weapons?: StartStateWeapon[];
+  /** Count per ammo type, -1 for no limit */
+  ammo?: Partial<Record<StartStateAmmoType, number>>;
+  /** The most the player can hold of any ammo type, -1 for no limit */
+  ammoLimit?: number;
+  health?: number;
+  armor?: number;
+  /** Powerup time in seconds, -1 for no end, 0 for none */
+  haste?: number;
+  slick?: number;
+  damageBoost?: number;
+  gravityScale?: number;
+  speedScale?: number;
 }
 
 //#endregion

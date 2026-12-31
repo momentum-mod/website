@@ -8,15 +8,23 @@ import {
   MainTrack,
   BonusTrack,
   GlobalRegions,
-  TrackZones
+  TrackZones,
+  StartState,
+  StartStateAmmoType,
+  StartStateWeapon,
+  START_STATE_WEAPONS
 } from '@momentum/constants';
 import {
   ArrayMaxSize,
   ArrayMinSize,
+  ArrayUnique,
   IsBoolean,
+  IsIn,
   IsInt,
+  IsNotEmpty,
   IsNumber,
   IsOptional,
+  IsPositive,
   IsString,
   Max,
   MaxLength,
@@ -32,6 +40,137 @@ import {
 } from '@momentum/formats/zone';
 import { IsVector } from '../../validators';
 import { NestedProperty } from '../decorators';
+
+export class StartStateAmmoDto implements Partial<
+  Record<StartStateAmmoType, number>
+> {
+  @IsInt()
+  @Min(-1)
+  @IsOptional()
+  readonly rockets?: number;
+
+  @IsInt()
+  @Min(-1)
+  @IsOptional()
+  readonly stickybombs?: number;
+
+  @IsInt()
+  @Min(-1)
+  @IsOptional()
+  readonly concs?: number;
+
+  @IsInt()
+  @Min(-1)
+  @IsOptional()
+  readonly grenades?: number;
+
+  @IsInt()
+  @Min(-1)
+  @IsOptional()
+  readonly bullets?: number;
+
+  @IsInt()
+  @Min(-1)
+  @IsOptional()
+  readonly shells?: number;
+
+  @IsInt()
+  @Min(-1)
+  @IsOptional()
+  readonly lightning?: number;
+
+  @IsInt()
+  @Min(-1)
+  @IsOptional()
+  readonly rails?: number;
+
+  @IsInt()
+  @Min(-1)
+  @IsOptional()
+  readonly cells?: number;
+
+  @IsInt()
+  @Min(-1)
+  @IsOptional()
+  readonly bfg_rockets?: number;
+}
+
+export class StartStateDto implements StartState {
+  @ApiProperty({ description: 'The `targetname` the player is given.' })
+  @IsString()
+  @IsNotEmpty()
+  @IsOptional()
+  readonly targetname?: string;
+
+  @ApiProperty({
+    description: 'Class names of every weapon the player holds.',
+    enum: START_STATE_WEAPONS,
+    isArray: true
+  })
+  @IsIn(START_STATE_WEAPONS, { each: true })
+  @ArrayUnique()
+  @IsOptional()
+  readonly weapons?: StartStateWeapon[];
+
+  @NestedProperty(StartStateAmmoDto, {
+    required: false,
+    description: 'Count per ammo type, -1 for no limit.'
+  })
+  readonly ammo?: StartStateAmmoDto;
+
+  @ApiProperty({
+    description:
+      'The most the player can hold of any ammo type, -1 for no limit.'
+  })
+  @IsInt()
+  @Min(-1)
+  @IsOptional()
+  readonly ammoLimit?: number;
+
+  @IsInt()
+  @Min(1)
+  @IsOptional()
+  readonly health?: number;
+
+  @IsInt()
+  @Min(0)
+  @IsOptional()
+  readonly armor?: number;
+
+  @ApiProperty({
+    description: 'Haste time in seconds, -1 for no end, 0 for none.'
+  })
+  @IsNumber()
+  @Min(-1)
+  @IsOptional()
+  readonly haste?: number;
+
+  @ApiProperty({
+    description: 'Slick time in seconds, -1 for no end, 0 for none.'
+  })
+  @IsNumber()
+  @Min(-1)
+  @IsOptional()
+  readonly slick?: number;
+
+  @ApiProperty({
+    description: 'Damage boost time in seconds, -1 for no end, 0 for none.'
+  })
+  @IsNumber()
+  @Min(-1)
+  @IsOptional()
+  readonly damageBoost?: number;
+
+  @IsNumber()
+  @IsPositive()
+  @IsOptional()
+  readonly gravityScale?: number;
+
+  @IsNumber()
+  @IsPositive()
+  @IsOptional()
+  readonly speedScale?: number;
+}
 
 export class RegionDto /* extends JsonifiableDto */ implements Region {
   @ApiProperty({
@@ -99,6 +238,13 @@ export class RegionDto /* extends JsonifiableDto */ implements Region {
   @IsNumber()
   @IsOptional()
   readonly safeHeight?: number;
+
+  @NestedProperty(StartStateDto, {
+    required: false,
+    description:
+      'The player state that a run from the region begins with. Only for regions of a start zone, including the start of a stage.'
+  })
+  readonly startState?: StartStateDto;
 }
 
 export class ZoneDto /* extends JsonifiableDto */ implements Zone {

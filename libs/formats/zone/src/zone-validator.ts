@@ -3,7 +3,10 @@ import {
   BonusTrack,
   MapZones,
   Zone,
-  TrackZones
+  TrackZones,
+  StartState,
+  START_STATE_AMMO_TYPES,
+  START_STATE_WEAPONS
 } from '@momentum/constants';
 import { Vec } from '@momentum/util-fn';
 
@@ -81,7 +84,8 @@ export function validateZoneFile(input: MapZones): void {
               end: tracks.main.zones.segments[stageIndex + 1].checkpoints[0]
             }
           },
-          name
+          name,
+          true
         );
       } else {
         if (currSegment.checkpoints.length < 2)
@@ -111,13 +115,15 @@ export function validateZoneFile(input: MapZones): void {
               end: currSegment.checkpoints.at(-1)!
             }
           },
-          name
+          name,
+          true
         );
       }
     } else {
       validateTrack(
         { zones: { segments: [currSegment], end: tracks.main.zones.end } },
-        name
+        name,
+        true
       );
     }
   }
@@ -146,7 +152,9 @@ export function validateZoneFile(input: MapZones): void {
     validateTrack(bonusTrack, `bonus ${bonusIndex}`);
   }
 
-  function validateTrack(track: Track, debugName: string) {
+  // A stage track is made of main track zones, where a start state can be on
+  // the zone that ends it.
+  function validateTrack(track: Track, debugName: string, isStage = false) {
     const { zones } = track;
 
     if (!zones) return; // Defrag modifiers (already checked they exist)
@@ -187,6 +195,7 @@ export function validateZoneFile(input: MapZones): void {
         segment.checkpoints[0],
         debugName,
         `segment ${segmentIndex + 1} start zone`,
+        true,
         true
       );
 
@@ -197,6 +206,7 @@ export function validateZoneFile(input: MapZones): void {
             checkpoint,
             debugName,
             `segment ${segmentIndex + 1} checkpoint zone`,
+            false,
             false
           )
         );
@@ -206,19 +216,21 @@ export function validateZoneFile(input: MapZones): void {
           cancel,
           debugName,
           `segment ${segmentIndex + 1} cancel zone`,
+          false,
           false
         )
       );
     }
 
-    validateZone(zones.end, debugName, 'end zone', false);
+    validateZone(zones.end, debugName, 'end zone', false, isStage);
   }
 
   function validateZone(
     zone: Zone,
     trackName: string,
     zoneName: string,
-    requiresTele: boolean
+    requiresTele: boolean,
+    allowsStartState: boolean
   ) {
     if (!zone) throw new ZoneValidationError('Missing zones');
 
@@ -353,7 +365,85 @@ export function validateZoneFile(input: MapZones): void {
             'must specify either a targetname-based or a custom position-based destination'
           );
       }
+
+      if (region.startState !== undefined) {
+        if (!allowsStartState)
+          thr('must not have a start state, as no run starts from it');
+
+        validateStartState(region.startState, thr);
+      }
     }
+  }
+}
+
+function validateStartState(state: StartState, thr: (str: string) => never) {
+  const isNum = (n: unknown) => typeof n === 'number' && Number.isFinite(n);
+  const isCount = (n: unknown) => Number.isInteger(n) && (n as number) >= -1;
+  const isTime = (n: unknown) => isNum(n) && (n === -1 || (n as number) >= 0);
+
+  if (state === null || typeof state !== 'object' || Array.isArray(state))
+    thr('start state must be an object');
+
+  if (
+    state.targetname !== undefined &&
+    (typeof state.targetname !== 'string' || state.targetname.length === 0)
+  )
+    thr('start state targetname must be a non-empty string');
+
+  if (state.weapons !== undefined) {
+    if (
+      !Array.isArray(state.weapons) ||
+      !state.weapons.every((weapon) => START_STATE_WEAPONS.includes(weapon))
+    )
+      thr('start state weapons must be a list of weapon names');
+
+    if (new Set(state.weapons).size !== state.weapons.length)
+      thr('start state weapons has a weapon more than once');
+  }
+
+  if (state.ammo !== undefined) {
+    if (
+      state.ammo === null ||
+      typeof state.ammo !== 'object' ||
+      Array.isArray(state.ammo)
+    )
+      thr('start state ammo must be an object');
+
+    for (const [type, count] of Object.entries(state.ammo)) {
+      if (!(START_STATE_AMMO_TYPES as readonly string[]).includes(type))
+        thr(`start state ammo has an unknown type ${type}`);
+
+      if (!isCount(count))
+        thr(`start state ammo ${type} must be an integer of at least -1`);
+    }
+  }
+
+  if (state.ammoLimit !== undefined && !isCount(state.ammoLimit))
+    thr('start state ammoLimit must be an integer of at least -1');
+
+  if (
+    state.health !== undefined &&
+    !(Number.isInteger(state.health) && state.health >= 1)
+  )
+    thr('start state health must be an integer of at least 1');
+
+  if (
+    state.armor !== undefined &&
+    !(Number.isInteger(state.armor) && state.armor >= 0)
+  )
+    thr('start state armor must be an integer of at least 0');
+
+  for (const powerup of ['haste', 'slick', 'damageBoost'] as const) {
+    if (state[powerup] !== undefined && !isTime(state[powerup]))
+      thr(`start state ${powerup} must be -1 or a time of at least 0`);
+  }
+
+  for (const scale of ['gravityScale', 'speedScale'] as const) {
+    if (
+      state[scale] !== undefined &&
+      !(isNum(state[scale]) && state[scale] > 0)
+    )
+      thr(`start state ${scale} must be greater than 0`);
   }
 }
 
