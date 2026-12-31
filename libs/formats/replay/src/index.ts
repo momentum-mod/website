@@ -9,9 +9,12 @@ import {
 import { magic } from '@momentum/util-fn';
 
 export const REPLAY_MAGIC: int32 = magic('MMTV');
-export const REPLAY_VERSION: int32 = 2;
-export const REPLAY_HEADER_SIZE: int32 = 195;
-export const REPLAY_SPLITS_OFFSET: int32 = REPLAY_HEADER_SIZE + 4;
+export const REPLAY_VERSION: int32 = 3;
+/** Oldest version that runs are still accepted in. */
+export const REPLAY_MIN_VERSION: int32 = 2;
+/** Size of the fixed part of the header. The map reset frames follow it. */
+export const REPLAY_HEADER_SIZE: int32 = 197;
+export const REPLAY_HEADER_SIZE_V2: int32 = 195;
 
 export * as Reader from './replay-reader';
 export * as Writer from './replay-writer';
@@ -19,7 +22,8 @@ export * as Stubs from './replay.stub';
 
 /**
  * ReplayHeader struct in C++
- * 194 bytes total, packed on byte boundaries with #pragma pack(1)
+ * 197 bytes total, packed on byte boundaries with #pragma pack(1), followed
+ * by mapResetCount int32 frame numbers. Version 2 ends after style.
  * @see momtv.h, mom_timer_defs.h (licensee-only)
  */
 // prettier-ignore
@@ -47,4 +51,10 @@ export interface ReplayHeader {
   // propBits: uint8;        // 1     192
   // tempEntClassBits: uint8;// 1     193
   style: uint8;           // 1     194
+  // mapResetCount: uint16;  // 2     195
+  /**
+   * First frame after each map reset. The reset the replay began from comes
+   * first, at frame 0 or before it. Always empty in version 2.
+   */
+  mapResetFrames: int32[];
 }

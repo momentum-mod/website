@@ -1,6 +1,6 @@
 ﻿import {
   REPLAY_HEADER_SIZE,
-  REPLAY_SPLITS_OFFSET,
+  REPLAY_HEADER_SIZE_V2,
   ReplayHeader
 } from './index';
 import { RunSplits } from '@momentum/constants';
@@ -11,9 +11,10 @@ import { RunSplits } from '@momentum/constants';
  */
 export function readHeader(buffer: Readonly<Buffer>): ReplayHeader {
   try {
+    const formatVersion = buffer.readInt32LE(4);
     return {
       magic: buffer.readUInt32LE(0),
-      formatVersion: buffer.readInt32LE(4),
+      formatVersion,
       timestamp: Number(buffer.readBigInt64LE(8)),
       mapName: readNullTerminatedString(buffer, 16),
       mapHash: readNullTerminatedString(buffer, 80),
@@ -33,11 +34,29 @@ export function readHeader(buffer: Readonly<Buffer>): ReplayHeader {
       // sampleCount: buffer.readUint8(191),
       // propBits: buffer.readUint8(192),
       // tempEntClassBits: buffer.readUint8(193),
-      style: buffer.readUInt8(194)
+      style: buffer.readUInt8(194),
+      mapResetFrames:
+        formatVersion >= 3
+          ? Array.from(
+              { length: buffer.readUInt16LE(REPLAY_HEADER_SIZE_V2) },
+              (_, i) => buffer.readInt32LE(REPLAY_HEADER_SIZE + i * 4)
+            )
+          : []
     };
   } catch (error) {
     throw new ReplayReadError(error.code, error.message);
   }
+}
+
+/**
+ * Offset of the RunSplits section, which starts with its int32 size. It
+ * depends on the header that the buffer holds.
+ */
+export function getRunSplitsOffset(buffer: Readonly<Buffer>): number {
+  if (buffer.readInt32LE(4) < 3) return REPLAY_HEADER_SIZE_V2;
+
+  const mapResetCount = buffer.readUInt16LE(REPLAY_HEADER_SIZE_V2);
+  return REPLAY_HEADER_SIZE + mapResetCount * 4;
 }
 
 /**
@@ -47,13 +66,10 @@ export function readHeader(buffer: Readonly<Buffer>): ReplayHeader {
 export function readRunSplits(buffer: Readonly<Buffer>): RunSplits.Splits {
   let length: number, splits: string, lastChar: number;
   try {
-    length = buffer.readInt32LE(REPLAY_HEADER_SIZE) - 1;
-    splits = buffer.toString(
-      'utf8',
-      REPLAY_SPLITS_OFFSET,
-      REPLAY_SPLITS_OFFSET + length
-    );
-    lastChar = buffer.readUInt8(REPLAY_SPLITS_OFFSET + length);
+    const offset = getRunSplitsOffset(buffer) + 4;
+    length = buffer.readInt32LE(offset - 4) - 1;
+    splits = buffer.toString('utf8', offset, offset + length);
+    lastChar = buffer.readUInt8(offset + length);
   } catch (error) {
     throw new ReplayReadError(error.code, error.message);
   }

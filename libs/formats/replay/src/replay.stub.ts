@@ -17,7 +17,8 @@ export const ReplayHeaderStub: ReplayHeader = {
   trackType: TrackType.MAIN,
   trackNum: 1,
   style: Style.NORMAL,
-  runTime: 40
+  runTime: 40,
+  mapResetFrames: [-200]
 };
 
 export const StatsStub: RunSplits.Stats = {

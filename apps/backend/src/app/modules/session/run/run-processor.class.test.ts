@@ -795,6 +795,28 @@ describe('RunProcessor', () => {
       expectFail(ErrorType.BAD_META);
     });
 
+    it('should not throw for the oldest supported version', () => {
+      processor = createProcessor({
+        session: { timestamps },
+        header: { formatVersion: ReplayFile.REPLAY_MIN_VERSION }
+      });
+
+      mock.timers.tick(runTimeMS);
+
+      expectPass();
+    });
+
+    it('should throw for a version newer than the current one', () => {
+      processor = createProcessor({
+        session: { timestamps },
+        header: { formatVersion: ReplayFile.REPLAY_VERSION + 1 }
+      });
+
+      mock.timers.tick(runTimeMS);
+
+      expectFail(ErrorType.BAD_META);
+    });
+
     it('should throw for mismatching map hash', () => {
       processor = createProcessor({
         session: { timestamps },

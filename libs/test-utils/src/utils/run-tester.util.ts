@@ -223,7 +223,8 @@ export class RunTester {
       trackType: this.props.trackType,
       trackNum: this.props.trackNum,
       style: this.props.style,
-      runTime: timeTotal / 1000
+      runTime: timeTotal / 1000,
+      mapResetFrames: [0]
     };
 
     const splits: RunSplits.Splits = {
