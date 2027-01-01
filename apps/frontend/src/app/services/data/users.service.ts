@@ -8,7 +8,8 @@ import {
   Follow,
   UsersGetCreditsQuery,
   MapCredit,
-  User
+  User,
+  UserCompletion
 } from '@momentum/constants';
 import { HttpService } from './http.service';
 
@@ -49,5 +50,9 @@ export class UsersService {
     return this.http.get<PagedResponse<MapCredit>>(`users/${userID}/credits`, {
       query
     });
+  }
+
+  getCompletions(userID: number): Observable<UserCompletion[]> {
+    return this.http.get<UserCompletion[]>(`users/${userID}/completions`);
   }
 }

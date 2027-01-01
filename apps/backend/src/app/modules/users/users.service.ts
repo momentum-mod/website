@@ -15,8 +15,10 @@ import {
   AdminActivityType,
   Ban,
   CombinedRoles,
+  LeaderboardType,
   MapStatus,
   Role,
+  Style,
   NON_WHITESPACE_REGEXP,
   KillswitchType
 } from '@momentum/constants';
@@ -35,6 +37,7 @@ import {
   UpdateFollowStatusDto,
   UpdateMapNotifyDto,
   UpdateUserDto,
+  UserCompletionDto,
   UserDto,
   UsersGetAllQueryDto
 } from '../../dto';
@@ -678,6 +681,27 @@ export class UsersService {
       .catch(() => {
         throw new NotFoundException('Target map notification does not exist');
       });
+  }
+
+  //#endregion
+
+  //#region Completions
+
+  async getCompletions(userID: number): Promise<UserCompletionDto[]> {
+    if (!(await this.db.user.exists({ where: { id: userID } })))
+      throw new NotFoundException('User not found');
+
+    const rows = await this.db.$queryRawTyped(
+      TypedSql.getUserCompletions(
+        userID,
+        MapStatus.APPROVED,
+        [LeaderboardType.RANKED, LeaderboardType.UNRANKED],
+        // Each gamemode has one of these, so tracks are only counted once.
+        [Style.NORMAL, Style.TELEPORT]
+      )
+    );
+
+    return rows.map((row) => DtoFactory(UserCompletionDto, row));
   }
 
   //#endregion

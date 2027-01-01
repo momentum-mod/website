@@ -1,0 +1,142 @@
+@let completions = this.completions();
+@let isRanked = type() === LeaderboardType.RANKED;
+<section class="@container card gap-4 p-4">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <h3 class="font-display font-bold">Completion</h3>
+    <div class="flex w-full rounded-sm border border-white/10 bg-black/25 p-0.75 @xl:w-auto" role="group" aria-label="Leaderboard type">
+      @for (option of [LeaderboardType.RANKED, LeaderboardType.UNRANKED]; track option) {
+        <button
+          type="button"
+          class="grow rounded-sm px-4 py-2 font-medium text-gray-200 transition-colors hover:text-gray-50 aria-pressed:bg-gray-500 aria-pressed:text-gray-50 aria-pressed:shadow-xs"
+          [attr.aria-pressed]="type() === option"
+          (click)="type.set(option)"
+        >
+          {{ option === LeaderboardType.RANKED ? 'Ranked' : 'Unranked' }}
+        </button>
+      }
+    </div>
+  </div>
+
+  @if (completions === undefined) {
+    <m-spinner />
+  } @else if (completions === 'error') {
+    <p class="text-gray-300">Could not load completions.</p>
+  } @else {
+    @if (started().length > 0) {
+      <ul class="flex flex-col gap-1.5">
+        @for (item of started(); track item.gamemode) {
+          @let info = GamemodeInfo.get(item.gamemode);
+          @let isOpen = openGamemode() === item.gamemode;
+          <li class="rounded-sm border border-white/5 bg-white/5">
+            <button
+              type="button"
+              class="grid w-full grid-cols-[2.25rem_minmax(0,1fr)_auto_1.5rem] items-center gap-2.5 rounded-sm p-3 text-left transition-colors hover:bg-white/5 @4xl:grid-cols-[2.5rem_11rem_5.75rem_minmax(0,1fr)_6.75rem_6.75rem_1.5rem] @4xl:gap-4 @4xl:px-4 @4xl:py-2.5"
+              [attr.aria-expanded]="isOpen"
+              (click)="toggle(item.gamemode)"
+            >
+              <img class="aspect-square w-full object-contain" alt="" [src]="'assets/images/gamemodes/' + info.icon + '.png'" />
+              <span class="font-display text-24 leading-none font-bold @4xl:text-26">{{ info.name }}</span>
+              <span class="text-right font-display text-32 leading-none font-bold">
+                @if (item.main.total > 0) {
+                  {{ item.main.percent }}<span class="text-22 font-normal text-gray-200">%</span>
+                } @else {
+                  <span class="font-normal text-gray-300">–</span>
+                }
+              </span>
+              <m-icon class="transition-transform @4xl:order-last" [class.rotate-180]="isOpen" icon="chevron-down" />
+              <span class="col-span-full flex flex-col gap-0.5 @4xl:col-span-1 @4xl:pr-4">
+                <span class="text-14 leading-tight text-gray-300">Main tracks</span>
+                <span class="grid min-h-5 grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+                  <ng-container
+                    [ngTemplateOutlet]="bar"
+                    [ngTemplateOutletContext]="{ $implicit: item.main, color: 'var(--color-blue-500)' }"
+                  />
+                  <span class="min-w-21 text-right">
+                    <ng-container [ngTemplateOutlet]="fraction" [ngTemplateOutletContext]="{ $implicit: item.main }" />
+                  </span>
+                </span>
+              </span>
+              <span class="col-span-2 flex items-center gap-2 @4xl:col-span-1 @4xl:flex-col @4xl:items-start @4xl:gap-0.5">
+                <span class="text-14 leading-tight text-gray-300">Stages</span>
+                <ng-container [ngTemplateOutlet]="fraction" [ngTemplateOutletContext]="{ $implicit: item.stages }" />
+              </span>
+              <span
+                class="col-span-2 flex items-center justify-end gap-2 @4xl:col-span-1 @4xl:flex-col @4xl:items-start @4xl:justify-start @4xl:gap-0.5"
+              >
+                <span class="text-14 leading-tight text-gray-300">Bonuses</span>
+                <ng-container [ngTemplateOutlet]="fraction" [ngTemplateOutletContext]="{ $implicit: item.bonuses }" />
+              </span>
+            </button>
+
+            @if (isOpen) {
+              <ul class="grid grid-cols-2 gap-2 px-3 pt-1 pb-3 @3xl:grid-cols-5 @4xl:px-4 @4xl:pb-4">
+                @for (tier of item.tiers; track tier.tier) {
+                  @let color = 'var(--color-tier-' + tier.tier + ')';
+                  <li class="flex card-inset flex-col gap-2 p-2.5 @4xl:p-3">
+                    <!-- prettier-ignore -->
+                    <p
+                      class="flex h-7 w-9 items-center justify-center rounded-sm border border-white/10 font-display text-20 leading-none font-bold text-shadow-strong"
+                      [style.background]="
+                        'linear-gradient(' +
+                          'color-mix(in srgb, rgb(var(--tier-' + tier.tier + ') / 0.7), 5% white),' +
+                                             'rgb(var(--tier-' + tier.tier + ') / 0.75))'"
+                    >
+                      T{{ tier.tier }}
+                    </p>
+                    <ng-container
+                      [ngTemplateOutlet]="tierCount"
+                      [ngTemplateOutletContext]="{ $implicit: tier.main, label: 'Main', color }"
+                    />
+                    <ng-container
+                      [ngTemplateOutlet]="tierCount"
+                      [ngTemplateOutletContext]="{ $implicit: tier.bonuses, label: 'Bonus', color }"
+                    />
+                  </li>
+                }
+              </ul>
+            }
+          </li>
+        }
+      </ul>
+      @if (notStartedNames(); as names) {
+        <p class="text-gray-300">
+          No {{ isRanked ? 'ranked' : 'unranked' }} completions in <span class="text-gray-200">{{ names }}</span>
+        </p>
+      }
+    } @else {
+      <p class="text-gray-300">No {{ isRanked ? 'ranked' : 'unranked' }} completions yet.</p>
+    }
+  }
+</section>
+
+<ng-template #fraction let-count>
+  @if (count.total > 0) {
+    <span class="font-display text-20 leading-none whitespace-nowrap text-shadow">
+      {{ count.completed }} <span class="text-gray-300">/ {{ count.total }}</span>
+    </span>
+  } @else {
+    <span class="text-14 leading-5 text-gray-300">None</span>
+  }
+</ng-template>
+
+<ng-template #bar let-count let-color="color">
+  <span class="block h-2 overflow-hidden rounded-xs bg-white/10" [class.opacity-40]="count.total === 0">
+    <span
+      class="block h-full rounded-xs"
+      [style.width.%]="count.percent"
+      [style.background-color]="type() === LeaderboardType.RANKED ? color : 'var(--color-gray-300)'"
+    ></span>
+  </span>
+</ng-template>
+
+<ng-template #tierCount let-count let-label="label" let-color="color">
+  <div class="flex flex-col gap-1">
+    <p class="flex h-5 items-center justify-between text-14 text-gray-300">
+      {{ label }}
+      <span class="text-gray-50">
+        <ng-container [ngTemplateOutlet]="fraction" [ngTemplateOutletContext]="{ $implicit: count }" />
+      </span>
+    </p>
+    <ng-container [ngTemplateOutlet]="bar" [ngTemplateOutletContext]="{ $implicit: count, color }" />
+  </div>
+</ng-template>
