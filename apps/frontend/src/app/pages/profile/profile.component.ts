@@ -53,6 +53,7 @@ import { AvatarComponent } from '../../components/avatar/avatar.component';
 import { SpinnerComponent } from '../../components/spinner/spinner.component';
 import { DialogModule } from '@openng/optimus-ui/dialog';
 import { ProfileChatBansComponent } from './profile-chat-bans/profile-chat-bans.component';
+import { ProfileCompletionsComponent } from './profile-completions/profile-completions.component';
 import { ProfileAdminSettingsComponent } from './profile-admin-settings/profile-admin-settings.component';
 
 @Component({
@@ -77,6 +78,7 @@ import { ProfileAdminSettingsComponent } from './profile-admin-settings/profile-
     LevelIndicatorComponent,
     DialogModule,
     ProfileChatBansComponent,
+    ProfileCompletionsComponent,
     FollowComponent
   ]
 })

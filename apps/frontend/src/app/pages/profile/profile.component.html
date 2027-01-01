@@ -227,6 +227,7 @@
         <m-activity headerTitle="Activity" [activityFetchType]="isLocal ? 'own' : userSubject" class="h-full" />
       }
     </div>
+    <m-profile-completions class="col-span-full" [userID]="user.id" />
   </div>
 } @else {
   <m-spinner />
