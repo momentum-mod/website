@@ -17,6 +17,7 @@ import {
   PagedResponseDto,
   PagedQueryDto,
   ProfileDto,
+  UserCompletionDto,
   UserDto,
   UsersGetActivitiesQueryDto,
   UsersGetAllQueryDto,
@@ -152,6 +153,29 @@ export class UsersController {
     @Query() query: PagedQueryDto
   ): Promise<PagedResponseDto<FollowDto>> {
     return this.usersService.getFollowing(userID, query.skip, query.take);
+  }
+
+  //#endregion
+
+  //#region Completions
+
+  @Get('/:userID/completions')
+  @ApiOperation({
+    summary:
+      "Returns how many of each gamemode's ranked and unranked tracks the user has completed, by tier"
+  })
+  @ApiParam({
+    name: 'userID',
+    type: Number,
+    description: 'Target User ID',
+    required: true
+  })
+  @ApiOkResponse({ type: UserCompletionDto, isArray: true })
+  @ApiNotFoundResponse({ description: 'User was not found' })
+  getCompletions(
+    @Param('userID', ParseInt32SafePipe) userID: number
+  ): Promise<UserCompletionDto[]> {
+    return this.usersService.getCompletions(userID);
   }
 
   //#endregion

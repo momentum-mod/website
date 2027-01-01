@@ -511,6 +511,17 @@ export interface MapCompletion {
   rank: number | null;
 }
 
+/** How many of a group of similar tracks a user has completed */
+export interface UserCompletion {
+  gamemode: Gamemode;
+  trackType: TrackType;
+  type: LeaderboardType;
+  /** Null for stages, which don't have tiers */
+  tier: number | null;
+  completed: number;
+  total: number;
+}
+
 export interface LeaderboardRun {
   gamemode: Gamemode;
   trackType: TrackType;
