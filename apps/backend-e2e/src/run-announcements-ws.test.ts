@@ -25,7 +25,8 @@ import {
 } from './support/e2e-environment';
 
 // E2E tests for announce.runsubmission, sent over the game WebSocket when a
-// player submits a run: to their lobby, and for main track WRs, to their map.
+// player submits a run: to their lobby, and for WRs on a ranked main track in the
+// gamemode's main style, to everyone on the map.
 describe('Run announcements', () => {
   registerE2ETestFile();
 
@@ -171,6 +172,8 @@ describe('Run announcements', () => {
     Promise.all(clients.map((c) => assert.rejects(c.next(300))));
 
   it('should send a run to everyone else in the lobby, wherever they are', async () => {
+    const other = await db.createUser();
+    await createRun(other.id, 0.001);
     const runnerClient = await connect(inLobby(LOBBY_A), runnerToken);
     const sameMap = await connect({
       ...inLobby(LOBBY_A),
@@ -191,6 +194,7 @@ describe('Run announcements', () => {
     const results = res.json();
     assert.ok(results[0].newPersonalBest.splits);
     delete results[0].newPersonalBest.splits;
+    delete results[0].worldRecord.splits;
     assert.equal(results[0].mapName, undefined);
     results[0].mapName = map.name;
     for (const client of [sameMap, otherMap, noMap]) {
@@ -220,34 +224,41 @@ describe('Run announcements', () => {
   it('should send the WR that was beaten', async () => {
     const other = await db.createUser();
     await createRun(other.id, 100);
-    await connect(inLobby(LOBBY_A), runnerToken);
-    const member = await connect(inLobby(LOBBY_A));
+    const samePlace = await connect({ isMapLobby: false, ...onMap() });
 
     await submitRun();
 
-    const [run] = await expectAnnouncement(member);
+    const [run] = await expectAnnouncement(samePlace);
     assert.equal(run.isNewWorldRecord, true);
     assert.equal(run.worldRecord.time, 100);
     assert.equal(run.worldRecord.userID, other.id);
   });
 
-  it('should not send the name of a private map', async () => {
+  it('should only send runs on a private map to players with access to it', async () => {
+    const [invited, invitedToken] = await db.createAndLoginGameUser();
     await prisma.mMap.update({
       where: { id: map.id },
       data: { status: MapStatus.PRIVATE_TESTING }
     });
-    await prisma.mapTestInvite.create({
-      data: {
+    await prisma.mapTestInvite.createMany({
+      data: [runner, invited].map(({ id }) => ({
         mapID: map.id,
-        userID: runner.id,
+        userID: id,
         state: MapTestInviteState.ACCEPTED
-      }
+      }))
     });
     await connect(inLobby(LOBBY_A), runnerToken);
-    const member = await connect(inLobby(LOBBY_A));
+    const invitedMember = await connect(inLobby(LOBBY_A), invitedToken);
+    const uninvitedMember = await connect(inLobby(LOBBY_A));
+    const uninvitedOnMap = await connect({ isMapLobby: false, ...onMap() });
 
     try {
       await submitRun();
+
+      const [run] = await expectAnnouncement(invitedMember);
+      assert.equal(run.isNewWorldRecord, true);
+      assert.equal(run.mapName, map.name);
+      await expectNothing(uninvitedMember, uninvitedOnMap);
     } finally {
       await prisma.mapTestInvite.deleteMany();
       await prisma.mMap.update({
@@ -255,10 +266,6 @@ describe('Run announcements', () => {
         data: { status: MapStatus.APPROVED }
       });
     }
-
-    const [run] = await expectAnnouncement(member);
-    assert.equal(run.newPersonalBest.mapID, map.id);
-    assert.equal(run.mapName, undefined);
   });
 
   it("should send runs that aren't PBs", async () => {
@@ -303,12 +310,17 @@ describe('Run announcements', () => {
     await expectNothing(member, onMapNoLobby);
   });
 
-  it('should send a main track WR once to everyone on the map in the same gamemode', async () => {
+  it('should send a main track WR once to the lobby and everyone on the map in the same gamemode', async () => {
     const runnerClient = await connect(
       { ...inLobby(LOBBY_A), ...onMap() },
       runnerToken
     );
     const sameLobby = await connect({ ...inLobby(LOBBY_A), ...onMap() });
+    const sameLobbyElsewhere = await connect({
+      ...inLobby(LOBBY_A),
+      mapID: OTHER_MAP_ID,
+      gamemode: Gamemode.BHOP
+    });
     const otherLobby = await connect({ ...inLobby(LOBBY_B), ...onMap() });
     const noLobby = await connect({ isMapLobby: false, ...onMap() });
     const otherGamemode = await connect({
@@ -323,13 +335,14 @@ describe('Run announcements', () => {
 
     await submitRun();
 
-    for (const client of [sameLobby, otherLobby, noLobby]) {
+    for (const client of [sameLobby, sameLobbyElsewhere, otherLobby, noLobby]) {
       const [run] = await expectAnnouncement(client);
       assert.equal(run.isNewWorldRecord, true);
     }
     await expectNothing(
       runnerClient,
       sameLobby,
+      sameLobbyElsewhere,
       otherLobby,
       noLobby,
       otherGamemode,
@@ -361,13 +374,64 @@ describe('Run announcements', () => {
     await expectNothing(samePlace);
   });
 
-  it('should not send WRs on other tracks to the map', async () => {
-    await connect({ isMapLobby: false, ...onMap() }, runnerToken);
+  it('should only send WRs on other tracks to the lobby', async () => {
+    await connect({ ...inLobby(LOBBY_A), ...onMap() }, runnerToken);
+    const member = await connect(inLobby(LOBBY_A));
     const samePlace = await connect({ isMapLobby: false, ...onMap() });
 
-    const res = await submitRun({ trackType: TrackType.STAGE });
+    await submitRun({ trackType: TrackType.STAGE });
 
-    assert.equal(res.json()[0].isNewWorldRecord, true);
+    const [run] = await expectAnnouncement(member);
+    assert.equal(run.isNewWorldRecord, true);
     await expectNothing(samePlace);
+  });
+
+  it('should only send WRs in other styles to the lobby', async () => {
+    const gamemode = Gamemode.BHOP;
+    const other = await db.createUser();
+    await createRun(other.id, 0.001, { gamemode });
+    await connect({ ...inLobby(LOBBY_A), ...onMap(gamemode) }, runnerToken);
+    const member = await connect(inLobby(LOBBY_A));
+    const samePlace = await connect({ isMapLobby: false, ...onMap(gamemode) });
+
+    await submitRun({ gamemode, style: Style.W_ONLY });
+
+    const results = await expectAnnouncement(member);
+    assert.deepEqual(
+      results.map((r) => [r.style, r.isNewWorldRecord]),
+      [
+        [Style.W_ONLY, true],
+        [Style.NORMAL, false]
+      ]
+    );
+    await expectNothing(samePlace);
+  });
+
+  it('should only send WRs on unranked leaderboards to the lobby', async () => {
+    const where = {
+      mapID: map.id,
+      gamemode: Gamemode.AHOP,
+      trackType: TrackType.MAIN
+    };
+    await prisma.leaderboard.updateMany({
+      where,
+      data: { type: LeaderboardType.UNRANKED }
+    });
+    await connect({ ...inLobby(LOBBY_A), ...onMap() }, runnerToken);
+    const member = await connect(inLobby(LOBBY_A));
+    const samePlace = await connect({ isMapLobby: false, ...onMap() });
+
+    try {
+      await submitRun();
+
+      const [run] = await expectAnnouncement(member);
+      assert.equal(run.isNewWorldRecord, true);
+      await expectNothing(samePlace);
+    } finally {
+      await prisma.leaderboard.updateMany({
+        where,
+        data: { type: LeaderboardType.RANKED }
+      });
+    }
   });
 });

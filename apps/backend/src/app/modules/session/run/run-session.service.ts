@@ -11,9 +11,10 @@ import { LeaderboardRun, MMap, User } from '@momentum/db';
 import {
   ActivityType,
   CompatibleStyles,
+  GamemodeMainStyle,
   GamemodeStyles,
   KillswitchType,
-  MapStatuses,
+  LeaderboardType,
   runPath,
   RunValidationError,
   RunValidationErrorType,
@@ -354,11 +355,9 @@ export class RunSessionService {
 
     const announcement = RunSessionService.serializeAnnouncement(results, map);
     // Not awaited, and failures ignored, as the run is already saved.
-    void this.announceRun(
-      processedRun,
-      results.some(({ isNewWorldRecord }) => isNewWorldRecord),
-      announcement
-    ).catch(() => {});
+    void this.announceRun(processedRun, map, results, announcement).catch(
+      () => {}
+    );
 
     return results;
   }
@@ -693,32 +692,72 @@ export class RunSessionService {
   }
 
   /**
-   * Send a submitted run to the other members of the player's lobby, and main
-   * track WRs to everyone else playing the map in the same gamemode. Their
-   * clients decide whether to display anything.
+   * Send a submitted run to the player's lobby, and to everyone on the map if
+   * it's a WR on a ranked, main style, main track. Players without access to the
+   * map are never sent anything.
    */
   private async announceRun(
-    { userID, gamemode, mapID, trackType }: ProcessedRun,
-    isWR: boolean,
+    { gamemode, trackType, trackNum, mapID, userID }: ProcessedRun,
+    map: MMap,
+    results: CompletedRunDto[],
     announcement: string
   ): Promise<void> {
-    const [lobbyMembers, mapPlayers] = await Promise.all([
-      this.playerStatus
-        .getPlayerStatus(userID)
-        .then((status) =>
-          status?.lobbyID
-            ? this.playerStatus.getLobbyMembers(status.lobbyID)
-            : []
-        ),
-      isWR && trackType === TrackType.MAIN
-        ? this.playerStatus.getMapPlayers(gamemode, mapID)
-        : []
-    ]);
+    const recipients = new Set<number>();
 
-    const recipients = new Set([...lobbyMembers, ...mapPlayers]);
+    // Always include the lobby, even for WRs sent to the whole map: its members
+    // may be on another map or gamemode, and would otherwise hear about every
+    // run except the most important ones.
+    const status = await this.playerStatus.getPlayerStatus(userID);
+    if (status?.lobbyID) {
+      const members = await this.playerStatus.getLobbyMembers(status.lobbyID);
+      for (const id of members) recipients.add(id);
+    }
+
+    // Not necessarily the style the run was submitted in, e.g. a W-only run can
+    // also be the Normal WR.
+    const mainStyle = GamemodeMainStyle.get(gamemode);
+    const isMainStyleWR = results.some(
+      (r) => r.style === mainStyle && r.isNewWorldRecord
+    );
+
+    // TODO: Had discussion of announcing the important WRs to *all* players
+    // on that gamemode, or even players "following" that gamemode?
+    if (isMainStyleWR && trackType === TrackType.MAIN) {
+      const isRanked = await this.db.leaderboard.exists({
+        where: {
+          mapID,
+          gamemode,
+          trackType,
+          trackNum,
+          style: mainStyle,
+          type: LeaderboardType.RANKED
+        }
+      });
+      if (isRanked) {
+        const players = await this.playerStatus.getMapPlayers(gamemode, mapID);
+        for (const id of players) recipients.add(id);
+      }
+    }
+
     recipients.delete(userID);
-    if (recipients.size > 0) {
-      this.wsService.broadcastToUsers([...recipients], announcement);
+
+    // Lobby members can be anywhere, and clients report which map they're on
+    // themselves, so neither means a player is allowed to know about a private
+    // map. This only queries the DB if the map isn't public.
+    const permitted: number[] = [];
+    await Promise.all(
+      [...recipients].map(async (id) => {
+        try {
+          await this.mapsService.getMapAndCheckReadAccess({ map, userID: id });
+          permitted.push(id);
+        } catch {
+          // No access, or we couldn't tell, so don't send them anything.
+        }
+      })
+    );
+
+    if (permitted.length > 0) {
+      this.wsService.broadcastToUsers(permitted, announcement);
     }
   }
 
@@ -733,23 +772,24 @@ export class RunSessionService {
     const runs: Writable<LeaderboardRunDto>[] = results
       .flatMap((r) => [r.newPersonalBest, r.lastPersonalBest, r.worldRecord])
       .filter(Boolean);
+
+    // Put splits back afterwards, as the same objects are sent to the player
+    // who submitted the run.
     const splits = runs.map((r) => r.splits);
+    for (const r of runs) {
+      r.splits = undefined;
+    }
 
-    // Not every player has access to private maps
-    const mapName = MapStatuses.PRIVATE.includes(map.status)
-      ? undefined
-      : map.name;
-
-    // Put back afterwards, as the same objects are sent to the player who
-    // submitted the run.
-    for (const r of runs) r.splits = undefined;
     const message = serializeWsMessage({
       event: 'announce.runsubmission',
       data: results.map((run) =>
-        Object.assign(new CompletedRunDto(), run, { mapName })
+        Object.assign(new CompletedRunDto(), run, { mapName: map.name })
       )
     });
-    for (const [i, r] of runs.entries()) r.splits = splits[i];
+
+    for (const [i, r] of runs.entries()) {
+      r.splits = splits[i];
+    }
 
     return message;
   }
