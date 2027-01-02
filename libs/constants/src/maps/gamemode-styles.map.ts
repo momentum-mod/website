@@ -22,12 +22,12 @@ export const GamemodeStyles: ReadonlyMap<Gamemode, ReadonlySet<Style>> = new Map
   [G.DEFRAG_VTG,  new Set([S.NORMAL])]
 ]) satisfies CompleteMap<Gamemode>;
 
-export const GamemodeDefaultUIStyle: ReadonlyMap<Gamemode, Style> = new Map([
+export const GamemodeMainStyle: ReadonlyMap<Gamemode, Style> = new Map([
   [G.SURF, S.NORMAL],
   [G.BHOP, S.NORMAL],
   [G.BHOP_HL1, S.NORMAL],
-  [G.CLIMB_MOM, S.TELEPORT],
-  [G.CLIMB_KZT, S.TELEPORT],
+  [G.CLIMB_MOM, S.PRO],
+  [G.CLIMB_KZT, S.PRO],
   [G.CLIMB_16, S.PRO],
   [G.RJ, S.NORMAL],
   [G.SJ, S.NORMAL],

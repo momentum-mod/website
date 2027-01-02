@@ -45,7 +45,7 @@ import {
   Role,
   SteamGame,
   TrackType,
-  GamemodeDefaultUIStyle
+  GamemodeMainStyle
 } from '@momentum/constants';
 import { MessageService } from '@openng/optimus-ui/api';
 import { DialogService } from '@openng/optimus-ui/dynamicdialog';
@@ -362,7 +362,7 @@ export class MapEditComponent implements OnInit, ConfirmDeactivate {
             (lb) =>
               lb.type !== LeaderboardType.HIDDEN &&
               lb.trackType !== TrackType.STAGE &&
-              lb.style === GamemodeDefaultUIStyle.get(lb.gamemode)
+              lb.style === GamemodeMainStyle.get(lb.gamemode)
           )
           .map((lb) => ({
             ...lb,

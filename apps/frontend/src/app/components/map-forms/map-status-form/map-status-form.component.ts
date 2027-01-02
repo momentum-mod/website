@@ -27,7 +27,7 @@ import {
   TrackType,
   MapTag,
   DisabledGamemodes,
-  GamemodeDefaultUIStyle
+  GamemodeMainStyle
 } from '@momentum/constants';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { MessageService } from '@openng/optimus-ui/api';
@@ -313,7 +313,7 @@ export class MapStatusFormComponent implements OnChanges {
     // New Map each time so the OnPush final approval form sees the change.
     const groupedLeaderboards: GroupedLeaderboards = new Map();
     for (const lb of leaderboards) {
-      if (lb.style !== GamemodeDefaultUIStyle.get(lb.gamemode)) {
+      if (lb.style !== GamemodeMainStyle.get(lb.gamemode)) {
         continue;
       }
 
