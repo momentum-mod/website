@@ -169,7 +169,15 @@ assertTypeCorrespondence<
 
 import { PastRun } from './models';
 import { PastRun as PPastRun } from '@momentum/db';
-assertTypeCorrespondence<PastRun, PPastRun, { id: number }>();
+assertTypeCorrespondence<
+  PastRun,
+  PPastRun,
+  { id: number; validationID: OmitMe }
+>();
+
+import { RunValidation } from './models';
+import { RunValidation as PRunValidation } from '@momentum/db';
+assertTypeCorrespondence<RunValidation, PRunValidation, { id: number }>();
 
 //#endregion
 //#region Utils

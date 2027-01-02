@@ -7,6 +7,7 @@ import {
 } from '@momentum/constants';
 import { sleep } from '@momentum/util-fn';
 import * as ReplayFile from '@momentum/formats/replay';
+import * as ValidationFile from '@momentum/formats/validation';
 import Valkey from 'iovalkey';
 
 const DEFAULT_DELAY_MS = 10;
@@ -41,6 +42,8 @@ export class RunTester {
   curMinor: number;
 
   replayBuffer = Buffer.alloc(4000);
+  /** The validation file that endRun sent, if it sent one. */
+  validationFile?: Buffer;
   segments: RunSplits.Segment[] = [];
 
   private req: RequestUtil;
@@ -59,6 +62,7 @@ export class RunTester {
     segments: number[]; // array of number of minor checkpoints. 4 cp linear would be [0, 0, 0, 0]
     delay?: number;
     majorStart?: number;
+    validation?: Partial<ValidationFile.ValidationHeader>;
   }) {
     const runTester = new RunTester(args.req, args.valkey, args.props);
 
@@ -66,7 +70,10 @@ export class RunTester {
 
     await runTester.doSegment(args.segments, args.delay ?? DEFAULT_DELAY_MS);
 
-    return runTester.endRun({ delay: args.delay ?? DEFAULT_DELAY_MS });
+    return runTester.endRun({
+      delay: args.delay ?? DEFAULT_DELAY_MS,
+      validation: args.validation
+    });
   }
 
   async startRun(args?: { majorStart?: number }) {
@@ -203,6 +210,11 @@ export class RunTester {
     delay?: number;
     beforeSubmit?: (self: RunTester) => void;
     beforeSave?: (self: RunTester) => void;
+    /**
+     * Send a validation file of the run along with the replay, with these
+     * fields of its header changed.
+     */
+    validation?: Partial<ValidationFile.ValidationHeader>;
   }): Promise<ParsedResponse> {
     const delay = args?.delay ?? DEFAULT_DELAY_MS;
 
@@ -250,9 +262,30 @@ export class RunTester {
 
     args?.beforeSubmit?.(this);
 
+    if (!args?.validation)
+      return this.req.postOctetStream({
+        url: `session/run/${this.sessionID}/end`,
+        body: this.replayBuffer,
+        token: this.props.token ?? ''
+      });
+
+    this.validationFile = ValidationFile.Stubs.createValidationFile({
+      mapName: header.mapName,
+      mapHash: header.mapHash,
+      gamemode: header.gamemode,
+      style: header.style,
+      trackType: header.trackType,
+      trackNum: header.trackNum,
+      tickInterval: header.tickInterval,
+      playerSteamID: header.playerSteamID,
+      runTime: header.runTime,
+      ...args.validation
+    });
+
     return this.req.postOctetStream({
       url: `session/run/${this.sessionID}/end`,
-      body: this.replayBuffer,
+      body: Buffer.concat([this.replayBuffer, this.validationFile]),
+      headers: { 'x-replay-size': String(this.replayBuffer.length) },
       token: this.props.token ?? ''
     });
   }

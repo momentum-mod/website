@@ -24,6 +24,11 @@ import type { SteamGame } from '../../enums/steam-game.enum';
 import type { MapCreditType } from '../../enums/map-credit-type.enum';
 import type { Gamemode } from '../../enums/gamemode.enum';
 import type { TrackType } from '../../enums/track-type.enum';
+import type {
+  RunValidationReview,
+  RunValidationStatus,
+  RunValidatorVerdict
+} from '../../enums/run-validation.enum';
 import type { MapTag } from '../../enums/map-tag.enum';
 import type { LeaderboardType } from '../../enums/leaderboard-type.enum';
 import type { MapTestInviteState } from '../../enums/map-test-invite-state.enum';
@@ -158,12 +163,13 @@ export interface Report {
   message: string;
   resolved: boolean;
   resolutionMessage?: string;
-  submitterID: number;
-  submitter: User;
+  submitterID: number | null;
+  submitter?: User;
   resolverID: number | null;
   resolver?: User;
   targetUser?: User;
   targetMap?: MMap;
+  targetRunValidation?: RunValidation;
   createdAt: DateString;
   updatedAt: DateString;
 }
@@ -548,6 +554,81 @@ export interface PastRun {
   map?: MMap;
   leaderboardRun?: LeaderboardRun;
   createdAt: DateString;
+}
+
+export interface RunValidation {
+  id: number;
+  userID: number;
+  user?: User;
+  mapID: number;
+  map?: MMap;
+  mapVersionID: string | null;
+  gamemode: Gamemode;
+  trackType: TrackType;
+  trackNum: number;
+  style: Style;
+  time: number;
+  status: RunValidationStatus;
+  code: string | null;
+  reason: string | null;
+  fileHash: string;
+  replayHash: string;
+  gameVersion: string;
+  buildID: string;
+  platform: number;
+  tickCount: number;
+  attempts: number;
+  claimedBy: string | null;
+  claimedAt: DateString | null;
+  validatedAt: DateString | null;
+  validatorBuild: string | null;
+  validatorPlatform: number | null;
+  ticksSimulated: number | null;
+  playSeconds: number | null;
+  review: RunValidationReview | null;
+  replayDownloadURL?: string;
+  createdAt: DateString;
+}
+
+/** What a validation worker gets when it takes a run validation. */
+export interface RunValidationJob {
+  id: number;
+  fileHash: string;
+  mapName: string;
+  bspHash: string;
+  bspDownloadURL: string;
+  zoneHash: string;
+  /** The zone file, byte for byte as zoneHash was taken of it. */
+  zones: string;
+  gamemode: Gamemode;
+  trackType: TrackType;
+  trackNum: number;
+  style: Style;
+  time: number;
+  tickCount: number;
+  gameVersion: string;
+  buildID: string;
+  platform: number;
+  attempts: number;
+}
+
+export interface ClaimRunValidationJob {
+  /** Name the worker goes by, for telling which worker holds a validation. */
+  worker: string;
+  platform: number;
+  /** Game builds the worker holds. Any build when left out. */
+  builds?: string[];
+}
+
+export interface RunValidationVerdict {
+  worker: string;
+  verdict: RunValidatorVerdict;
+  code: string;
+  reason: string;
+  ticksSimulated: number;
+  playSeconds: number;
+  validatorBuild: string;
+  validatorPlatform: number;
 }
 
 export interface RunSession {

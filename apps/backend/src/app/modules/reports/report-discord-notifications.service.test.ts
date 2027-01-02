@@ -139,6 +139,35 @@ describe('ReportDiscordNotifications', () => {
     );
   });
 
+  it('should link the player and map of a run validation report, which has no submitter', async () => {
+    const service = await createService(FAKE_WEBHOOK);
+    db.runValidation.findUnique.mock.mockImplementation(() =>
+      Promise.resolve({
+        id: 9n,
+        userID: 2,
+        user: { id: 2, alias: 'Speed_runner' },
+        mmap: { id: 5, name: 'bhop_test' }
+      })
+    );
+
+    await service.sendReportNotification(
+      report({
+        type: ReportType.RUN_VALIDATION_REPORT,
+        category: ReportCategory.OTHER,
+        data: 9n,
+        submitterID: null
+      })
+    );
+
+    const [embed] = send.mock.calls[0].arguments[0].embeds;
+    assert.equal(embed.title, 'New Run Validation Report');
+    assert.equal(embed.author, undefined);
+    assert.equal(
+      embed.fields[1].value,
+      '[Speed\\_runner](https://momentum-mod.org/profile/2) on [bhop\\_test](https://momentum-mod.org/maps/bhop_test)'
+    );
+  });
+
   it('should swallow Discord errors', async () => {
     const service = await createService(FAKE_WEBHOOK);
     db.user.findUnique.mock.mockImplementation(() => Promise.resolve(null));

@@ -38,6 +38,7 @@ model User {
   notifsAbout          Notification[]      @relation("notifs_about")
   leaderboardRuns      LeaderboardRun[]
   pastRuns             PastRun[]
+  runValidations       RunValidation[]
   reportSubmitted      Report[]            @relation("report_submitter")
   reportResolved       Report[]            @relation("report_resolver")
   chatBans             ChatBan[]           @relation("chatban_target")
@@ -237,6 +238,7 @@ model MMap {
   leaderboards    Leaderboard[]
   leaderboardRuns LeaderboardRun[]
   pastRuns        PastRun[]
+  runValidations  RunValidation[]
   credits         MapCredit[]
   favorites       MapFavorite[]
   notifies        MapNotify[]
@@ -273,6 +275,8 @@ model MapVersion {
   submitter   User? @relation(fields: [submitterID], references: [id])
 
   currentVersion MMap? @relation(name: "current_version")
+
+  runValidations RunValidation[]
 
   mmap  MMap @relation(fields: [mapID], references: [id], onDelete: Cascade)
   mapID Int
@@ -593,6 +597,10 @@ model PastRun {
 
   leaderboardRun LeaderboardRun?
 
+  /// Null for a run that came without a validation file
+  validation   RunValidation? @relation(fields: [validationID], references: [id], onDelete: SetNull)
+  validationID BigInt?
+
   createdAt DateTime @default(now())
 
   // Index for any query that's not specific to a user. But since id is strongly
@@ -608,6 +616,68 @@ model PastRun {
   // queried *very* frequently and is user-specific so bad caching), indexing
   // over [userID, gamemode, createdAt(desc)] would make a lot of sense.
   @@index([userID])
+  @@index([validationID])
+}
+
+/// The validation of a submitted run: the game's validator replays the inputs
+/// recorded with the run and tells whether they give the same run. One upload
+/// has one validation, shared by the PastRuns it made in compatible styles.
+model RunValidation {
+  id BigInt @id @default(autoincrement())
+
+  user   User @relation(fields: [userID], references: [id], onDelete: Restrict)
+  userID Int
+
+  mmap  MMap @relation(fields: [mapID], references: [id], onDelete: Cascade)
+  mapID Int
+
+  /// The version the run was made on. Null if the map has no version with the
+  /// BSP and zone hashes in the file.
+  mapVersion   MapVersion? @relation(fields: [mapVersionID], references: [id], onDelete: SetNull)
+  mapVersionID String?     @db.Uuid
+
+  gamemode  Int @db.SmallInt
+  trackType Int @db.SmallInt
+  trackNum  Int @db.SmallInt
+  style     Int @db.SmallInt /// The style the run was played in
+
+  time Float @db.DoublePrecision
+
+  status Int     @default(0) @db.SmallInt /// run-validation.enum.ts
+  code   String? /// The validator's short name for the cause, e.g. state_mismatch
+  reason String?
+
+  fileHash   String @db.Char(40) /// SHA1 of the validation file, which it is stored under
+  replayHash String @db.Char(40) /// SHA1 of the replay it came with
+
+  // From the header of the file
+  gameVersion String
+  buildID     String
+  platform    Int    @db.SmallInt
+  tickCount   Int
+
+  attempts  Int       @default(0) @db.SmallInt
+  claimedBy String?
+  claimedAt DateTime?
+
+  validatedAt       DateTime?
+  validatorBuild    String?
+  validatorPlatform Int?      @db.SmallInt
+  ticksSimulated    Int?
+  playSeconds       Float?    @db.DoublePrecision
+
+  /// What a moderator made of a failed validation, RunValidationReview in
+  /// run-validation.enum.ts
+  review Int? @db.SmallInt
+
+  pastRuns PastRun[]
+
+  createdAt DateTime @default(now())
+
+  // For workers taking the oldest pending validation
+  @@index([status, createdAt])
+  @@index([userID])
+  @@index([mapID])
 }
 
 model AdminActivity {

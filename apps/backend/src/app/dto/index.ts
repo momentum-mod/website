@@ -32,6 +32,7 @@ export * from './chat-ban/chat-ban.dto';
 export * from './lobby/lobby.dto';
 export * from './run/leaderboard-run.dto';
 export * from './run/past-run.dto';
+export * from './run/run-validation.dto';
 export * from './run/leaderboard.dto';
 export * from './run/run-session.dto';
 export * from './run/completed-run.dto';

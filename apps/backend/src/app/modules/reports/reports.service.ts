@@ -22,6 +22,11 @@ export class ReportsService {
   ) {}
 
   async createReport(submitterID: number, input: CreateReportDto) {
+    if (input.type === ReportType.RUN_VALIDATION_REPORT)
+      throw new BadRequestException(
+        'Run validation reports are filed by the backend'
+      );
+
     const recentReports = await this.db.report.count({
       where: {
         submitterID: submitterID,

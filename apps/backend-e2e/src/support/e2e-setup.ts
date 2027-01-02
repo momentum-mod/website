@@ -16,6 +16,10 @@ const worker = Number.parseInt(process.env['MOMENTUM_E2E_WORKER'] ?? '0', 10);
 const bucket = `${process.env['STORAGE_BUCKET_NAME'] || 'momtest'}-e2e-w${worker}`;
 const cdn = process.env['CDN_URL'] || 'http://localhost:9000/momtest';
 
+process.env['RUN_VALIDATION_MODE'] ||= 'shadow';
+process.env['RUN_VALIDATION_WORKER_KEY'] ||=
+  'e2e-run-validation-worker-key-0123456789';
+
 process.env['MOMENTUM_E2E_WORKER'] = String(worker);
 process.env['VALKEY_DB'] = String(worker + 1);
 process.env['STORAGE_BUCKET_NAME'] = bucket;

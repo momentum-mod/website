@@ -81,6 +81,9 @@ export class PastRunDto implements PastRun {
   @Exclude()
   readonly mmap: MapDto;
 
+  @Exclude()
+  readonly validationID: bigint | null;
+
   @CreatedAtProperty()
   readonly createdAt: DateString;
 }

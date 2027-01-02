@@ -14,7 +14,8 @@ const ReportTypeText: Record<ReportType, string> = {
   [ReportType.USER_PROFILE_REPORT]: 'User Profile Report',
   [ReportType.MAP_REPORT]: 'Map Report',
   [ReportType.MAP_COMMENT_REPORT]: 'Map Comment Report',
-  [ReportType.PLAYER_REPORT]: 'Player Report'
+  [ReportType.PLAYER_REPORT]: 'Player Report',
+  [ReportType.RUN_VALIDATION_REPORT]: 'Run Validation Report'
 };
 
 @Injectable()
@@ -110,6 +111,15 @@ export class ReportDiscordNotifications {
         return map
           ? `[${escapeMarkdown(map.name)}](${frontendUrl}/maps/${map.name})`
           : `Unknown map (ID ${id})`;
+      }
+      case ReportType.RUN_VALIDATION_REPORT: {
+        const validation = await this.db.runValidation.findUnique({
+          where: { id },
+          include: { user: true, mmap: true }
+        });
+        return validation
+          ? `[${escapeMarkdown(validation.user.alias)}](${frontendUrl}/profile/${validation.userID}) on [${escapeMarkdown(validation.mmap.name)}](${frontendUrl}/maps/${validation.mmap.name})`
+          : `Unknown validation (ID ${id})`;
       }
       default:
         return `ID ${id}`;

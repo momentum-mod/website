@@ -46,6 +46,8 @@ import { RunProcessor } from './run-processor.class';
 import { ValkeyService } from '../../valkey/valkey.service';
 import { RunFileStoreService } from '../../filestore/run-file-store.service';
 import { LeaderboardRunsDbService } from '../../runs/leaderboard-runs-db.service';
+import { RunValidationService } from '../../run-validation/run-validation.service';
+import { ReplayHeader } from '@momentum/formats/replay';
 
 @Injectable()
 export class RunSessionService {
@@ -58,7 +60,8 @@ export class RunSessionService {
     private readonly xpSystems: XpSystemsService,
     private readonly mapsService: MapsService,
     private readonly leaderboardRunsDbService: LeaderboardRunsDbService,
-    private readonly killswitch: KillswitchService
+    private readonly killswitch: KillswitchService,
+    private readonly runValidationService: RunValidationService
   ) {}
 
   //#region Run Session (game WebSocket)
@@ -256,7 +259,8 @@ export class RunSessionService {
   async completeSession(
     userID: number,
     sessionID: number,
-    replay?: Buffer
+    replay?: Buffer,
+    validationFile?: Buffer
   ): Promise<CompletedRunDto[]> {
     const [storedUserID, storedMapID] = await this.valkey.hmget(
       dataKey(sessionID),
@@ -324,11 +328,12 @@ export class RunSessionService {
     session.mmap = map;
     session.user = user;
 
-    const processedRun = RunSessionService.processSubmittedRun(
-      replay,
-      session as CompletedRunSession,
-      user
-    );
+    const { run: processedRun, replayHeader } =
+      RunSessionService.processSubmittedRun(
+        replay,
+        session as CompletedRunSession,
+        user
+      );
 
     const compatibleStyles = CompatibleStyles.get(processedRun.style).filter(
       (style) => GamemodeStyles.get(processedRun.gamemode)?.has(style)
@@ -336,20 +341,39 @@ export class RunSessionService {
 
     // Submit runs for all compatible styles
     const allStyles = [processedRun.style, ...compatibleStyles];
+    const replayHash = FileStoreService.getHashForBuffer(replay);
     const results = await Promise.all(
       allStyles.map((style) =>
-        this.saveSubmittedRun(processedRun, replay, style)
+        this.saveSubmittedRun(processedRun, replay, replayHash, style)
       )
     );
 
-    return results;
+    if (validationFile) {
+      try {
+        await this.runValidationService.createForRun({
+          file: validationFile,
+          run: processedRun,
+          replayHeader,
+          replayHash,
+          mapVersion: map.currentVersion,
+          pastRunIDs: results
+            .map(({ pastRunID }) => pastRunID)
+            .filter((id) => id !== undefined)
+        });
+      } catch (error) {
+        // The run is saved by now, and stands without a validation
+        Sentry.captureException(error);
+      }
+    }
+
+    return results.map(({ completedRun }) => completedRun);
   }
 
   private static processSubmittedRun(
     replay: Buffer,
     session: CompletedRunSession,
     user: User
-  ): ProcessedRun {
+  ): { run: ProcessedRun; replayHeader: ReplayHeader } {
     try {
       // Make a new run processor instance. This wraps the gritty part of replay
       // parsing then perform a bunch of validations
@@ -363,7 +387,10 @@ export class RunSessionService {
 
       processor.validateRunSplits();
 
-      return processor.getProcessed();
+      return {
+        run: processor.getProcessed(),
+        replayHeader: processor.replayHeader
+      };
     } catch (error) {
       if (error instanceof RunValidationError) {
         throw new BadRequestException({
@@ -377,8 +404,9 @@ export class RunSessionService {
   private async saveSubmittedRun(
     submittedRun: ProcessedRun,
     replayBuffer: Buffer,
+    replayHash: string,
     style: Style
-  ): Promise<CompletedRunDto> {
+  ): Promise<{ completedRun: CompletedRunDto; pastRunID?: bigint }> {
     const [existingRun] = await this.leaderboardRunsDbService.getRankedRuns({
       mapID: submittedRun.mapID,
       gamemode: submittedRun.gamemode,
@@ -392,7 +420,6 @@ export class RunSessionService {
 
     const isPB = !(existingRun && existingRun.time < submittedRun.time);
 
-    const replayHash = FileStoreService.getHashForBuffer(replayBuffer);
     // We have two quite expensive, independent operations here, including a
     // file store. So we may as well run in parallel and await them both.
     const [{ newPB, xpGain, isWR, lastPB, totalRuns, worldRecord }] =
@@ -434,17 +461,20 @@ export class RunSessionService {
       });
     }
 
-    return DtoFactory(CompletedRunDto, {
-      time: submittedRun.time,
-      style,
-      isNewPersonalBest: isPB,
-      isNewWorldRecord: isWR,
-      xp: xpGain,
-      newPersonalBest: newPB,
-      lastPersonalBest: lastPB,
-      worldRecord,
-      totalRuns
-    });
+    return {
+      completedRun: DtoFactory(CompletedRunDto, {
+        time: submittedRun.time,
+        style,
+        isNewPersonalBest: isPB,
+        isNewWorldRecord: isWR,
+        xp: xpGain,
+        newPersonalBest: newPB,
+        lastPersonalBest: lastPB,
+        worldRecord,
+        totalRuns
+      }),
+      pastRunID: newPB?.pastRunID ?? undefined
+    };
   }
 
   private async updateLeaderboards(

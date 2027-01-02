@@ -1,0 +1,43 @@
+{
+  "name": "validation-worker",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/validation-worker/src",
+  "projectType": "application",
+  "tags": [],
+  "targets": {
+    "build": {
+      "executor": "@nx/esbuild:esbuild",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "platform": "node",
+        "outputPath": "dist/apps/validation-worker",
+        "main": "apps/validation-worker/src/main.ts",
+        "tsConfig": "apps/validation-worker/tsconfig.json",
+        "bundle": true,
+        "esbuildOptions": {
+          "conditions": ["require"]
+        },
+        "format": ["cjs"]
+      }
+    },
+    "serve": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": {
+        "command": "node dist/apps/validation-worker/main.cjs"
+      }
+    },
+    "lint": {
+      "inputs": [
+        "default",
+        "^default",
+        "{workspaceRoot}/eslint.config.mjs",
+        "{workspaceRoot}/tools/eslint-rules/**/*"
+      ],
+      "options": {
+        "command": "eslint",
+        "args": ["**/*.ts"]
+      }
+    }
+  }
+}

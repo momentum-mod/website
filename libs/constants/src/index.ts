@@ -1,5 +1,6 @@
 export * from './enums/gamemode.enum';
 export * from './enums/run.enum';
+export * from './enums/run-validation.enum';
 export * from './enums/role.enum';
 export * from './enums/map-status.enum';
 export * from './enums/report-type.enum';

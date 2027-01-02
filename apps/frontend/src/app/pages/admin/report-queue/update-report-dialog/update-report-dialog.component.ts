@@ -10,6 +10,7 @@ import {
   MAX_REPORT_MESSAGE_LENGTH,
   Report,
   ReportType,
+  RunValidationReview,
   UpdateReport
 } from '@momentum/constants';
 import { MessageService } from '@openng/optimus-ui/api';
@@ -41,7 +42,11 @@ export class UpdateReportDialogComponent implements OnInit {
   protected readonly isPlayerReport =
     this.report?.type === ReportType.PLAYER_REPORT;
 
+  protected readonly isRunValidationReport =
+    this.report?.type === ReportType.RUN_VALIDATION_REPORT;
+
   protected readonly MAX_REPORT_MESSAGE_LENGTH = MAX_REPORT_MESSAGE_LENGTH;
+  protected readonly RunValidationReview = RunValidationReview;
 
   // null duration => permanent ban
   protected readonly Durations = [
@@ -62,6 +67,8 @@ export class UpdateReportDialogComponent implements OnInit {
         Validators.maxLength(MAX_REPORT_MESSAGE_LENGTH)
       ]
     }),
+    // null => the report stays open
+    runValidationReview: this.nnfb.control<RunValidationReview | null>(null),
     banChat: this.nnfb.control<boolean>(false),
     banVoice: this.nnfb.control<boolean>(false),
     banDuration: this.nnfb.control<number | null>(24 * 60 * 60 * 1000),
@@ -81,7 +88,8 @@ export class UpdateReportDialogComponent implements OnInit {
     } else if (this.report) {
       this.updateReportForm.patchValue({
         resolved: this.report.resolved,
-        resolutionMessage: this.report.resolutionMessage
+        resolutionMessage: this.report.resolutionMessage,
+        runValidationReview: this.report.targetRunValidation?.review ?? null
       });
     }
   }
@@ -95,6 +103,7 @@ export class UpdateReportDialogComponent implements OnInit {
     const {
       resolved,
       resolutionMessage,
+      runValidationReview,
       banChat,
       banVoice,
       banDuration,
@@ -124,6 +133,12 @@ export class UpdateReportDialogComponent implements OnInit {
           reason: banReason || null
         }));
       }
+    } else if (this.isRunValidationReport) {
+      body = {
+        resolved: runValidationReview !== null,
+        resolutionMessage,
+        runValidationReview: runValidationReview ?? undefined
+      };
     } else {
       body = { resolved, resolutionMessage };
     }

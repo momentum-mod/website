@@ -12,6 +12,7 @@ import {
 import { plainToInstance } from 'class-transformer';
 import { IsNumberString, IsOptionalWithEmptyString } from '../validators';
 import { Environment } from './config.interface';
+import { RunValidationMode } from '@momentum/constants';
 import * as pino from 'pino';
 
 export function validate(config: Record<string, unknown>) {
@@ -86,6 +87,15 @@ export class ConfigValidation {
   @IsString()
   @Length(32, 32)
   readonly SESSION_SECRET?: string;
+
+  @IsEnum(RunValidationMode)
+  @IsOptionalWithEmptyString()
+  readonly RUN_VALIDATION_MODE?: RunValidationMode;
+
+  @IsString()
+  @MinLength(32)
+  @IsOptionalWithEmptyString()
+  readonly RUN_VALIDATION_WORKER_KEY?: string;
 
   @IsNumberString()
   readonly VALKEY_PORT: string;

@@ -1,4 +1,4 @@
-import { Gamemode } from '@momentum/constants';
+import { Gamemode, RunValidationMode } from '@momentum/constants';
 import * as pino from 'pino';
 
 export enum Environment {
@@ -45,6 +45,13 @@ export interface ConfigInterface {
     bucketName: string;
     accessKeyID: string;
     secretAccessKey: string;
+  };
+  runValidation: {
+    mode: RunValidationMode;
+    /** Secret that validation workers send. Workers are refused when empty. */
+    workerKey: string;
+    claimTimeout: number;
+    maxAttempts: number;
   };
   valkey: {
     port: number;
