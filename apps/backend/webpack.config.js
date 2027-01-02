@@ -29,6 +29,10 @@ const buildOptions = {
  * @type{import('webpack').Configuration}
  */
 module.exports = {
+  module: {
+    // Import Lua scripts as strings. Tests do this with tools/register-lua.cjs.
+    rules: [{ test: /\.lua$/, type: 'asset/source' }]
+  },
   plugins: [
     new NxAppWebpackPlugin(buildOptions),
     // Upload source maps to Sentry when credentials are available (CI).

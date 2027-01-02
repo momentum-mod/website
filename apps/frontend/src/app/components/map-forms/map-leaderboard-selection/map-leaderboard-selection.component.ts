@@ -7,7 +7,7 @@ import {
 import {
   DisabledGamemodes,
   Gamemode,
-  GamemodeDefaultUIStyle,
+  GamemodeMainStyle,
   GamemodeInfo,
   Leaderboard,
   LeaderboardType,
@@ -156,7 +156,7 @@ export class MapLeaderboardSelectionComponent implements ControlValueAccessor {
           lb.trackType === trackType &&
           lb.trackNum === trackNum &&
           !DisabledGamemodes.has(lb.gamemode) &&
-          lb.style === GamemodeDefaultUIStyle.get(lb.gamemode)
+          lb.style === GamemodeMainStyle.get(lb.gamemode)
       )
       .map(({ gamemode }) => ({
         gamemode,

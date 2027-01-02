@@ -10,6 +10,7 @@ import { LeaderboardRun, Prisma } from '@momentum/db';
 import * as Bitflags from '@momentum/bitflags';
 import {
   AdminActivityType,
+  AnnouncementType,
   CreateChatBan,
   NotificationType,
   ReportType,
@@ -29,16 +30,21 @@ import {
   ReportDto,
   UpdateChatBanDto,
   UpdateReportDto,
-  UserDto
+  UserDto,
+  WsResponseDto
 } from '../../dto';
 import { EXTENDED_PRISMA_SERVICE } from '../database/db.constants';
 import { ExtendedPrismaService } from '../database/prisma.extension';
 import { AdminActivityService } from './admin-activity.service';
 import { UsersService } from '../users/users.service';
-import { AdminAnnouncementDto } from '../../dto/user/announcement.dto';
+import {
+  AdminAnnouncementDto,
+  TemporaryAnnouncementDto
+} from '../../dto/user/announcement.dto';
 import { NotificationsService } from '../notifications/notifications.service';
 import { FileStoreService } from '../filestore/file-store.service';
 import { BansService } from '../reports/bans.service';
+import { WebsocketService } from '../websockets/websocket.service';
 
 @Injectable()
 export class AdminService {
@@ -48,7 +54,8 @@ export class AdminService {
     private readonly usersService: UsersService,
     private readonly notificationsService: NotificationsService,
     private readonly fileStore: FileStoreService,
-    private readonly bans: BansService
+    private readonly bans: BansService,
+    private readonly wsService: WebsocketService
   ) {}
 
   async createPlaceholderUser(
@@ -623,6 +630,22 @@ export class AdminService {
     userID: number,
     announcement: AdminAnnouncementDto
   ) {
+    if (announcement.temporary) {
+      this.wsService.broadcastToAll(
+        new WsResponseDto(TemporaryAnnouncementDto, 'announcement', {
+          message: announcement.message,
+          type: announcement.type ?? AnnouncementType.INFO
+        })
+      );
+      return;
+    }
+
+    if (announcement.type !== undefined) {
+      throw new BadRequestException(
+        'type is only valid for temporary announcements'
+      );
+    }
+
     const allUserIDs = await this.db.user
       .findMany({ select: { id: true } })
       .then((users) => users.map((obj) => obj.id));

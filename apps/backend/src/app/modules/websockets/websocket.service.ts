@@ -1,7 +1,6 @@
 import cluster from 'node:cluster';
 import WebSocket from 'ws';
 import { Injectable, OnModuleInit } from '@nestjs/common';
-import { JsonValue } from 'type-fest';
 import {
   ClusterMessage,
   ClusterMessageType,
@@ -22,13 +21,13 @@ const REPLACED_CLOSE_REASON = 'Replaced by new connection';
 
 interface BroadcastAllPayload {
   key: typeof WS_BROADCAST_ALL_KEY;
-  message: JsonValue;
+  message: string;
 }
 
 interface BroadcastUsersPayload {
   key: typeof WS_BROADCAST_USERS_KEY;
   userIDs: number[];
-  message: JsonValue;
+  message: string;
 }
 
 /** A user's new connection, which replaces their older ones on other workers. */
@@ -116,20 +115,28 @@ export class WebsocketService implements OnModuleInit {
     return this.activeClients.get(userID);
   }
 
-  broadcastToAll<T>(message: WsResponseDto<T>) {
+  /**
+   * Broadcast a message to all players. If a string is passed, it *must* be
+   * serialized first with instanceToPlain.
+   */
+  broadcastToAll<T>(message: WsResponseDto<T> | string) {
     this.dispatch({
       key: WS_BROADCAST_ALL_KEY,
-      // `instanceToPlain` applies same class-transformer behavior as
-      // ClassSerializerInterceptor would on HTTP/WS responses.
-      message: instanceToPlain(message)
+      message:
+        typeof message === 'string' ? message : serializeWsMessage(message)
     });
   }
 
-  broadcastToUsers<T>(userIDs: number[], message: WsResponseDto<T>) {
+  /**
+   * Broadcast a message to a collection of players.
+   * If a string is passed, it *must* be serialized first with instanceToPlain.
+   */
+  broadcastToUsers<T>(userIDs: number[], message: WsResponseDto<T> | string) {
     this.dispatch({
       key: WS_BROADCAST_USERS_KEY,
       userIDs,
-      message: instanceToPlain(message)
+      message:
+        typeof message === 'string' ? message : serializeWsMessage(message)
     });
   }
 
@@ -150,15 +157,13 @@ export class WebsocketService implements OnModuleInit {
       return;
     }
 
-    const data = JSON.stringify(payload.message);
-
     if (payload.key === WS_BROADCAST_ALL_KEY) {
       for (const client of this.activeClients.values()) {
-        this.send(client, data);
+        this.send(client, payload.message);
       }
     } else if (payload.key === WS_BROADCAST_USERS_KEY) {
       for (const userID of payload.userIDs) {
-        this.send(this.activeClients.get(userID), data);
+        this.send(this.activeClients.get(userID), payload.message);
       }
     }
   }
@@ -183,6 +188,15 @@ export class WebsocketService implements OnModuleInit {
       client.send(data);
     }
   }
+}
+
+/**
+ * Serialize a message exactly as clients receive it, with the same
+ * class-transformer behavior as ClassSerializerInterceptor has on HTTP/WS
+ * responses.
+ */
+export function serializeWsMessage<T>(message: WsResponseDto<T>): string {
+  return JSON.stringify(instanceToPlain(message));
 }
 
 /**

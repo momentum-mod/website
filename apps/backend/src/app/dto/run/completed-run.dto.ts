@@ -1,5 +1,11 @@
 ﻿import { ApiProperty } from '@nestjs/swagger';
-import { IsBoolean, IsInt, IsNumber } from 'class-validator';
+import {
+  IsBoolean,
+  IsInt,
+  IsNumber,
+  IsOptional,
+  IsString
+} from 'class-validator';
 import { CompletedRun, Style, XpGain } from '@momentum/constants';
 import { EnumProperty, NestedProperty } from '../decorators';
 import { LeaderboardRunDto } from './leaderboard-run.dto';
@@ -78,7 +84,18 @@ export class CompletedRunDto implements CompletedRun {
   readonly lastPersonalBest?: LeaderboardRunDto;
 
   @NestedProperty(LeaderboardRunDto, {
-    description: 'World record for the leaderboard, could be this run'
+    required: false,
+    description: 'World record for the leaderboard before this run, if any'
   })
-  readonly worldRecord: LeaderboardRunDto;
+  readonly worldRecord?: LeaderboardRunDto;
+
+  // Needed for run announcements, as the receiver may not know the map
+  @ApiProperty({
+    type: String,
+    required: false,
+    description: 'Name of the map'
+  })
+  @IsOptional()
+  @IsString()
+  readonly mapName?: string;
 }

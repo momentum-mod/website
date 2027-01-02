@@ -162,6 +162,8 @@ function getTestArgs(watchMode: boolean): string[] {
     '-r',
     'reflect-metadata',
     '-r',
+    path.join(__dirname, '../../tools/register-lua.cjs'),
+    '-r',
     path.join(sourcePath, 'support/e2e-setup.ts'),
     path.join(__dirname, 'test-file-loader.cjs')
   ];

@@ -7,7 +7,7 @@ import {
   signal
 } from '@angular/core';
 import {
-  GamemodeDefaultUIStyle,
+  GamemodeMainStyle,
   GamemodeInfo,
   LeaderboardRun,
   LeaderboardType,
@@ -144,9 +144,7 @@ export class MapLeaderboardComponent implements OnChanges {
     const mode = this.leaderboards()[modeIndex];
     this.activeModeIndex.set(modeIndex);
     this.activeMode.set(mode);
-    this.activeStyle.set(
-      GamemodeDefaultUIStyle.get(mode.gamemode) ?? Style.NORMAL
-    );
+    this.activeStyle.set(GamemodeMainStyle.get(mode.gamemode) ?? Style.NORMAL);
 
     this.updateTags();
     this.load.next();
@@ -210,7 +208,7 @@ export class MapLeaderboardComponent implements OnChanges {
     this.activeType.set(LeaderboardFilterType.TOP10);
     this.activeTrack.set({ type: TrackType.MAIN, num: 1 });
     this.activeStyle.set(
-      GamemodeDefaultUIStyle.get(activeMode.gamemode) ?? Style.NORMAL
+      GamemodeMainStyle.get(activeMode.gamemode) ?? Style.NORMAL
     );
     this.activeTags.set(activeMode.tags);
 

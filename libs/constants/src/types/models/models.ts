@@ -19,6 +19,7 @@ import type { AdminActivityType } from '../../enums/admin-activity-type.enum';
 import type { ReportType } from '../../enums/report-type.enum';
 import type { ChatBanType } from '../../enums/chat-ban.enum';
 import type { KillswitchType } from '../../enums/killswitch.enum';
+import type { AnnouncementType } from '../../enums/announcement-type.enum';
 import type { ReportCategory } from '../../enums/report-category.enum';
 import type { SteamGame } from '../../enums/steam-game.enum';
 import type { MapCreditType } from '../../enums/map-credit-type.enum';
@@ -561,14 +562,24 @@ export interface RunSession {
 }
 
 /**
- * A game client's current Steam lobby, as reported over the game WebSocket.
- * `mapID`/`gamemode` are only set while the player is on a map.
+ * A game client's current Steam lobby and map, as reported over the game
+ * WebSocket. `lobbyID` is only set while in a lobby, and `mapID`/`gamemode` only
+ * while on a map.
  */
-export interface LobbyStatus {
-  lobbyID: string;
+export interface PlayerStatus {
+  lobbyID?: string;
   isMapLobby: boolean;
   mapID?: number;
   gamemode?: Gamemode;
+}
+
+/**
+ * An admin announcement sent to every connected game client, rather than stored
+ * as a notification.
+ */
+export interface TemporaryAnnouncement {
+  message: string;
+  type: AnnouncementType;
 }
 
 export interface MapLobbyPlayerCount {
@@ -666,6 +677,7 @@ export interface CompletedRun {
   lastPersonalBest?: LeaderboardRun;
   worldRecord?: LeaderboardRun;
   totalRuns: number;
+  mapName?: string;
 }
 
 //#endregion

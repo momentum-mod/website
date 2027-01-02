@@ -6,12 +6,15 @@ import {
   Logger
 } from '@nestjs/common';
 import * as Sentry from '@sentry/nestjs';
-import { LeaderboardRun, User } from '@momentum/db';
+import type { Writable } from 'type-fest';
+import { LeaderboardRun, MMap, User } from '@momentum/db';
 import {
   ActivityType,
   CompatibleStyles,
+  GamemodeMainStyle,
   GamemodeStyles,
   KillswitchType,
+  LeaderboardType,
   runPath,
   RunValidationError,
   RunValidationErrorType,
@@ -25,6 +28,7 @@ import {
   CompletedRunDto,
   CreateRunSessionDto,
   DtoFactory,
+  LeaderboardRunDto,
   RunSessionIdDto,
   UpdateRunSessionDto,
   XpGainDto
@@ -46,6 +50,11 @@ import { RunProcessor } from './run-processor.class';
 import { ValkeyService } from '../../valkey/valkey.service';
 import { RunFileStoreService } from '../../filestore/run-file-store.service';
 import { LeaderboardRunsDbService } from '../../runs/leaderboard-runs-db.service';
+import { PlayerStatusService } from '../../player-status/player-status.service';
+import {
+  serializeWsMessage,
+  WebsocketService
+} from '../../websockets/websocket.service';
 
 @Injectable()
 export class RunSessionService {
@@ -53,6 +62,8 @@ export class RunSessionService {
 
   constructor(
     @Inject(EXTENDED_PRISMA_SERVICE) private readonly db: ExtendedPrismaService,
+    private readonly playerStatus: PlayerStatusService,
+    private readonly wsService: WebsocketService,
     private readonly fileStoreService: RunFileStoreService,
     private readonly valkey: ValkeyService,
     private readonly xpSystems: XpSystemsService,
@@ -342,6 +353,12 @@ export class RunSessionService {
       )
     );
 
+    const announcement = RunSessionService.serializeAnnouncement(results, map);
+    // Not awaited, and failures ignored, as the run is already saved.
+    void this.announceRun(processedRun, map, results, announcement).catch(
+      () => {}
+    );
+
     return results;
   }
 
@@ -618,7 +635,8 @@ export class RunSessionService {
           splits: submittedRun.splits,
           pastRunID: pastRun.id,
           createdAt: pastRun.createdAt
-        }
+        },
+        include: { user: true }
       });
     } else {
       newPB = await tx.leaderboardRun.create({
@@ -634,7 +652,8 @@ export class RunSessionService {
           replayHash,
           pastRunID: pastRun.id,
           createdAt: pastRun.createdAt
-        }
+        },
+        include: { user: true }
       });
     }
 
@@ -654,7 +673,7 @@ export class RunSessionService {
       newPB,
       lastPB: existingRun,
       isWR,
-      worldRecord: isWR ? newPB : existingWorldRecord
+      worldRecord: existingWorldRecord
     };
   }
 
@@ -670,6 +689,109 @@ export class RunSessionService {
     } catch {
       throw new RunValidationError(RunValidationErrorType.INTERNAL_ERROR);
     }
+  }
+
+  /**
+   * Send a submitted run to the player's lobby, and to everyone on the map if
+   * it's a WR on a ranked, main style, main track. Players without access to the
+   * map are never sent anything.
+   */
+  private async announceRun(
+    { gamemode, trackType, trackNum, mapID, userID }: ProcessedRun,
+    map: MMap,
+    results: CompletedRunDto[],
+    announcement: string
+  ): Promise<void> {
+    const recipients = new Set<number>();
+
+    // Always include the lobby, even for WRs sent to the whole map: its members
+    // may be on another map or gamemode, and would otherwise hear about every
+    // run except the most important ones.
+    const status = await this.playerStatus.getPlayerStatus(userID);
+    if (status?.lobbyID) {
+      const members = await this.playerStatus.getLobbyMembers(status.lobbyID);
+      for (const id of members) recipients.add(id);
+    }
+
+    // Not necessarily the style the run was submitted in, e.g. a W-only run can
+    // also be the Normal WR.
+    const mainStyle = GamemodeMainStyle.get(gamemode);
+    const isMainStyleWR = results.some(
+      (r) => r.style === mainStyle && r.isNewWorldRecord
+    );
+
+    // TODO: Had discussion of announcing the important WRs to *all* players
+    // on that gamemode, or even players "following" that gamemode?
+    if (isMainStyleWR && trackType === TrackType.MAIN) {
+      const isRanked = await this.db.leaderboard.exists({
+        where: {
+          mapID,
+          gamemode,
+          trackType,
+          trackNum,
+          style: mainStyle,
+          type: LeaderboardType.RANKED
+        }
+      });
+      if (isRanked) {
+        const players = await this.playerStatus.getMapPlayers(gamemode, mapID);
+        for (const id of players) recipients.add(id);
+      }
+    }
+
+    recipients.delete(userID);
+
+    // Lobby members can be anywhere, and clients report which map they're on
+    // themselves, so neither means a player is allowed to know about a private
+    // map. This only queries the DB if the map isn't public.
+    const permitted: number[] = [];
+    await Promise.all(
+      [...recipients].map(async (id) => {
+        try {
+          await this.mapsService.getMapAndCheckReadAccess({ map, userID: id });
+          permitted.push(id);
+        } catch {
+          // No access, or we couldn't tell, so don't send them anything.
+        }
+      })
+    );
+
+    if (permitted.length > 0) {
+      this.wsService.broadcastToUsers(permitted, announcement);
+    }
+  }
+
+  /**
+   * Serialize a run's results without their splits, which are by far the largest
+   * part of them and aren't used by announcements.
+   */
+  private static serializeAnnouncement(
+    results: CompletedRunDto[],
+    map: MMap
+  ): string {
+    const runs: Writable<LeaderboardRunDto>[] = results
+      .flatMap((r) => [r.newPersonalBest, r.lastPersonalBest, r.worldRecord])
+      .filter(Boolean);
+
+    // Put splits back afterwards, as the same objects are sent to the player
+    // who submitted the run.
+    const splits = runs.map((r) => r.splits);
+    for (const r of runs) {
+      r.splits = undefined;
+    }
+
+    const message = serializeWsMessage({
+      event: 'announce.runsubmission',
+      data: results.map((run) =>
+        Object.assign(new CompletedRunDto(), run, { mapName: map.name })
+      )
+    });
+
+    for (const [i, r] of runs.entries()) {
+      r.splits = splits[i];
+    }
+
+    return message;
   }
 
   //#endregion

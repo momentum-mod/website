@@ -8,6 +8,8 @@ import { RunSessionService } from './run/run-session.service';
 import { KillswitchModule } from '../killswitch/killswitch.module';
 import { ValkeyModule } from '../valkey/valkey.module';
 import { RunsModule } from '../runs/runs.module';
+import { PlayerStatusModule } from '../player-status/player-status.module';
+import { WebsocketsModule } from '../websockets/websockets.module';
 
 @Module({
   imports: [
@@ -17,7 +19,9 @@ import { RunsModule } from '../runs/runs.module';
     XpSystemsModule,
     forwardRef(() => MapsModule),
     KillswitchModule,
-    forwardRef(() => RunsModule)
+    forwardRef(() => RunsModule),
+    PlayerStatusModule,
+    WebsocketsModule
   ],
   controllers: [SessionController],
   providers: [RunSessionService],

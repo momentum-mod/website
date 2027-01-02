@@ -5,7 +5,7 @@
 // To use, make a Node Test Runner configuration with:
 //    Language: TypeScript
 //    Loader: ts-node
-//    Node Options: --test-concurrency=1 -r ts-node/register -r tsconfig-paths/register -r reflect-metadata -r ./src/support/e2e-setup.ts
+//    Node Options: --test-concurrency=1 -r ts-node/register -r tsconfig-paths/register -r reflect-metadata -r ../../tools/register-lua.cjs -r ./src/support/e2e-setup.ts
 //    Working Directory: <path to your repo root>/website/apps/backend-e2e
 //    Environment Variables: TS_NODE_PROJECT=tsconfig.spec.json;TS_NODE_TRANSPILE_ONLY=true
 import '../../test-file-loader.cjs';
